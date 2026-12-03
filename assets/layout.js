@@ -1,0 +1,128 @@
+/* ============================================================
+   AG^House.vn — Shared Layout (sidebar + topbar)
+   Inject vào mọi trang. Tự detect active menu từ <body data-active="...">.
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  const BASE = location.pathname.includes('/pages/') ? '../' : '';
+
+  const MENU = [
+    { id: 'dashboard',   icon: '📊', label: 'Tổng quan',       href: BASE + 'index.html' },
+    { id: 'buildings',   icon: '🏢', label: 'Toà nhà & phòng', href: BASE + 'pages/buildings.html' },
+    { id: 'contracts',   icon: '📄', label: 'Hợp đồng',        href: BASE + 'pages/contracts.html' },
+    { id: 'tenants',     icon: '👥', label: 'Khách thuê',       href: BASE + 'pages/tenants.html' },
+    { id: 'tamtru',      icon: '🆔', label: 'Tạm trú',          href: BASE + 'pages/tamtru.html' },
+    { id: 'invoices',    icon: '🧾', label: 'Hoá đơn',          href: BASE + 'pages/invoices.html' },
+    { id: 'utilities',   icon: '⚡', label: 'Điện nước',        href: BASE + 'pages/utilities.html' },
+    { id: 'issues',      icon: '🔧', label: 'Sự cố',            href: BASE + 'pages/issues.html' },
+    { id: 'vehicles',    icon: '🚗', label: 'Phương tiện',       href: BASE + 'pages/vehicles.html' },
+    { id: 'finance',     icon: '💰', label: 'Thu chi',          href: BASE + 'pages/finance.html' },
+    { id: 'permissions', icon: '🛡️', label: 'Phân quyền',       href: BASE + 'pages/permissions.html' },
+  ];
+  const FOOTER = [
+    { id: 'settings',  icon: '⚙️',  label: 'Cài đặt',  href: BASE + 'pages/settings.html' },
+    { id: 'logout',    icon: '🚪',  label: 'Đăng xuất', href: '#', action: 'logout' },
+  ];
+
+  function render() {
+    const active = document.body.dataset.active || 'dashboard';
+    const user = MockDB.currentUser();
+    const role = MockDB.currentRole();
+
+    const sidebar = `
+      <aside class="sidebar">
+        <div class="sidebar__logo">
+          <span class="logo-mark">
+            <svg viewBox="0 0 48 48" width="36" height="36">
+              <defs><linearGradient id="gSb" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#4F6DF5"/><stop offset="100%" stop-color="#EC4899"/>
+              </linearGradient></defs>
+              <rect width="48" height="48" rx="12" fill="url(#gSb)"/>
+              <path d="M10 28 L24 12 L38 28" stroke="#FFF" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="24" cy="12" r="2.2" fill="#FFF"/>
+              <text x="24" y="39" text-anchor="middle" font-family="Arial" font-weight="800" font-size="12" fill="#FFF">AG</text>
+            </svg>
+          </span>
+          <span class="logo-text">
+            <span class="logo-ag">AG</span><span class="logo-roof">^</span><span class="logo-house">House</span><span class="logo-dot">.vn</span>
+          </span>
+        </div>
+        <nav class="sidebar__nav">
+          ${MENU.filter(m => MockDB.can(m.id, 'view')).map(m => `
+            <a href="${m.href}" class="nav-item ${m.id === active ? 'is-active' : ''}">
+              <span class="nav-item__icon">${m.icon}</span>
+              <span class="nav-item__label">${m.label}</span>
+            </a>
+          `).join('')}
+        </nav>
+        <div class="sidebar__upgrade">
+          <div class="upgrade-badge">GÓI</div>
+          <div class="upgrade-title">Miễn phí</div>
+          <a href="#" class="upgrade-link">Xem gói nâng cấp →</a>
+        </div>
+        <nav class="sidebar__footer">
+          ${FOOTER.map(m => `
+            <a href="${m.href}" class="nav-item" ${m.action ? `data-action="${m.action}"` : ''}>
+              <span class="nav-item__icon">${m.icon}</span>
+              <span class="nav-item__label">${m.label}</span>
+            </a>
+          `).join('')}
+        </nav>
+      </aside>
+    `;
+
+    const topbar = `
+      <header class="topbar">
+        <button class="month-picker" id="monthBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+          <span>Tháng ${new Date().getMonth() + 1}</span>
+        </button>
+        <div class="search">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input type="text" placeholder="Tìm phòng, khách thuê, số điện thoại"/>
+        </div>
+        <div class="topbar__right">
+          <span class="user-chip">
+            <span class="user-chip__dot"></span>
+            <span class="user-chip__name">${user?.name || '—'}</span>
+            <span class="user-chip__role">${role?.name || '—'}</span>
+          </span>
+          <button class="icon-btn has-dot" title="Thông báo">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </button>
+          <button class="avatar">${(user?.name || 'U')[0].toUpperCase()}</button>
+        </div>
+      </header>
+    `;
+
+    // Wrap content vào main
+    const pageContent = document.body.innerHTML;
+    document.body.innerHTML = `
+      <div class="app">
+        ${sidebar}
+        <main class="main">
+          ${topbar}
+          <section class="content">${pageContent}</section>
+        </main>
+      </div>
+    `;
+
+    // Event: logout
+    document.querySelectorAll('[data-action="logout"]').forEach(el => el.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (confirm('Đăng xuất khỏi hệ thống?')) {
+        MockDB.api('/auth/logout', {method: 'POST'}).then(() => location.href = BASE + 'login.html');
+      }
+    }));
+
+    document.getElementById('monthBtn')?.addEventListener('click', () => AG.toast('Bộ chọn tháng — tính năng GĐ 2'));
+  }
+
+  global.Layout = { render };
+
+  // Auto render khi DOM ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', render);
+  } else { render(); }
+})(window);

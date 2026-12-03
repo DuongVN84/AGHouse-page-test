@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Đăng nhập — AG^House.vn</title>
+<link rel="stylesheet" href="assets/styles.css"/>
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml"/>
+<style>
+body { background: linear-gradient(135deg, #4F6DF5, #EC4899); min-height: 100vh; display: grid; place-items: center; }
+.login-card { background: #fff; padding: 40px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.3); width: 400px; }
+</style>
+</head>
+<body>
+<div class="login-card">
+    <div style="text-align:center;margin-bottom:24px">
+        <div style="font-size:32px;font-weight:800;color:#0F1E3C">
+            AG<span style="color:#EC4899">^</span>House<span style="color:#EC4899;font-size:20px">.vn</span>
+        </div>
+        <div style="color:#64748B;font-size:13px;margin-top:4px">Quản lý căn hộ dịch vụ</div>
+    </div>
+    <form id="loginForm">
+        <div class="field">
+            <label class="field__label">Email</label>
+            <input type="email" name="email" class="field__input" required value="admin@aghouse.vn"/>
+        </div>
+        <div class="field" style="margin-top:12px">
+            <label class="field__label">Mật khẩu</label>
+            <input type="password" name="password" class="field__input" required value="admin123"/>
+        </div>
+        <div id="err" style="color:#C00000;margin-top:8px;font-size:13px"></div>
+        <button type="submit" class="btn btn--primary btn--lg" style="margin-top:16px;width:100%">Đăng nhập</button>
+    </form>
+    <div style="text-align:center;margin-top:16px;font-size:12px;color:#64748B;line-height:1.6">
+        <strong>Tài khoản mẫu (demo):</strong><br>
+        admin@aghouse.vn — Chủ nhà<br>
+        manager@aghouse.vn — Quản lý toà<br>
+        accountant@aghouse.vn — Kế toán<br>
+        <em>Mật khẩu bất kỳ cho demo.</em>
+    </div>
+</div>
+
+<script src="assets/mock-db.js"></script>
+<script src="assets/aghouse.js"></script>
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+        await AG.api('/auth/login', { method: 'POST', body: { email: fd.get('email'), password: fd.get('password') } });
+        location.href = 'index.html';
+    } catch (err) {
+        document.getElementById('err').textContent = err.error?.message || 'Lỗi đăng nhập';
+    }
+});
+</script>
+</body>
+</html>

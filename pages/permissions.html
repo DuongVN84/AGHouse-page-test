@@ -1,0 +1,131 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phân quyền — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="permissions">
+<div class="page-head">
+    <div><h1>Phân quyền</h1>
+    <div class="sub">Quản lý người dùng, vai trò và ma trận quyền chi tiết.</div></div>
+    <div class="page-head__actions">
+        <button class="btn btn--primary" onclick="AG.openModal('userModal')">+ Thêm người dùng</button>
+    </div>
+</div>
+
+<div style="margin-bottom:14px">
+    <div class="tabs">
+        <button class="tab is-on" data-sect="users">👥 Người dùng</button>
+        <button class="tab" data-sect="roles">🛡️ Vai trò</button>
+        <button class="tab" data-sect="matrix">📊 Ma trận quyền</button>
+    </div>
+</div>
+
+<section id="sect-users">
+    <div class="table-wrap">
+        <table class="data">
+            <thead><tr><th>Tên</th><th>Email</th><th>Vai trò</th>
+                <th>Phạm vi</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th><th></th></tr></thead>
+            <tbody id="usersBody"><tr><td colspan="7" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+        </table>
+    </div>
+</section>
+
+<section id="sect-roles" style="display:none"><div id="rolesList"></div></section>
+
+<section id="sect-matrix" style="display:none">
+    <div class="table-wrap"><table class="data" id="matrixTable"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<div class="modal" id="userModal">
+    <div class="modal__dialog">
+        <div class="modal__head">
+            <h3>Thêm người dùng</h3>
+            <button class="modal__close" onclick="AG.closeModal('userModal')">×</button>
+        </div>
+        <form id="userForm">
+            <div class="form-grid form-grid--2">
+                <div class="field"><label class="field__label">Họ tên <span class="req">*</span></label><input name="name" required class="field__input"/></div>
+                <div class="field"><label class="field__label">Email <span class="req">*</span></label><input type="email" name="email" required class="field__input"/></div>
+                <div class="field"><label class="field__label">Mật khẩu <span class="req">*</span></label><input type="password" name="password" required minlength="8" class="field__input"/></div>
+                <div class="field"><label class="field__label">Vai trò <span class="req">*</span></label><select name="role_id" id="roleSel" required class="field__select"></select></div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn--ghost" onclick="AG.closeModal('userModal')">Huỷ</button>
+                <button type="submit" class="btn btn--primary">Tạo</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+let roles = [], perms = [];
+async function loadAll() {
+    const [u, r, p] = await Promise.all([
+        AG.api('/permissions/users'), AG.api('/permissions/roles'), AG.api('/permissions/list'),
+    ]);
+    roles = r.data; perms = p.data;
+    renderUsers(u.data.data || u.data);
+    renderRoles(); renderMatrix();
+    document.getElementById('roleSel').innerHTML = roles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+}
+function renderUsers(users) {
+    document.getElementById('usersBody').innerHTML = users.map(u => `
+        <tr>
+            <td class="cell-strong">${u.name}</td>
+            <td class="cell-muted">${u.email}</td>
+            <td><span class="pill pill--blue">${u.role?.name || '—'}</span></td>
+            <td>${ {all:'Tất cả', region:'Khu vực', building:'Toà'}[u.role?.scope_type] || '—' }</td>
+            <td>${u.is_active ? '<span class="pill pill--green">Hoạt động</span>' : '<span class="pill pill--grey">Ngừng</span>'}</td>
+            <td>${AG.fmt.date(u.last_login_at)}</td>
+            <td><div class="row-act"><button title="Sửa">✎</button></div></td>
+        </tr>
+    `).join('');
+}
+function renderRoles() {
+    document.getElementById('rolesList').innerHTML = roles.map(r => `
+        <div class="card" style="margin-bottom:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+                <div>
+                    <div style="font-weight:700;font-size:16px">${r.name}</div>
+                    <div class="cell-muted" style="font-size:13px;margin-top:4px">
+                        ${r.description || ''} · Phạm vi: <strong>${ {all:'Toàn hệ thống', region:'Khu vực', building:'Toà được gán'}[r.scope_type] }</strong>
+                    </div>
+                    <div style="margin-top:8px">
+                        ${(r.permissions || []).slice(0, 8).map(p => `<span class="chip" style="background:var(--bg-app);color:var(--text-700);cursor:default">${p.module}:${p.action}</span>`).join('')}
+                        ${r.permissions?.length > 8 ? `<span class="chip" style="background:var(--bg-app);color:var(--text-500);cursor:default">+${r.permissions.length - 8} khác</span>` : ''}
+                    </div>
+                </div>
+                ${r.is_system ? '<span class="pill pill--pink">Mặc định</span>' : ''}
+            </div>
+        </div>
+    `).join('');
+}
+function renderMatrix() {
+    const modules = [...new Set(perms.map(p => p.module))];
+    const actions = [...new Set(perms.map(p => p.action))];
+    document.querySelector('#matrixTable thead').innerHTML = '<tr><th>Module</th>' +
+        actions.map(a => `<th style="text-align:center">${a}</th>`).join('') + '</tr>';
+    document.querySelector('#matrixTable tbody').innerHTML = modules.map(m => {
+        return `<tr><td class="cell-strong">${m}</td>` +
+            actions.map(a => `<td style="text-align:center">✓</td>`).join('') + '</tr>';
+    }).join('');
+}
+document.querySelectorAll('[data-sect]').forEach(t => t.addEventListener('click', () => {
+    document.querySelectorAll('[data-sect]').forEach(x => x.classList.remove('is-on'));
+    t.classList.add('is-on');
+    ['users','roles','matrix'].forEach(s =>
+        document.getElementById('sect-'+s).style.display = s === t.dataset.sect ? '' : 'none');
+}));
+document.getElementById('userForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    await AG.api('/permissions/users', { method: 'POST', body: Object.fromEntries(fd) });
+    AG.toast('Đã tạo user', 'success');
+    AG.closeModal('userModal'); loadAll();
+});
+loadAll();
+</script>
+</body></html>

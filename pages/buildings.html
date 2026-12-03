@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Toà nhà &amp; phòng — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="buildings">
+<div class="page-head">
+    <div class="page-head__left">
+        <h1>Toà nhà &amp; phòng</h1>
+        <div class="sub">Quản lý toàn bộ toà nhà, danh sách phòng và cấu hình chung</div>
+    </div>
+    <div class="page-head__actions">
+        <a href="building-form.html" class="btn btn--primary" id="addBtn">+ Thêm toà nhà</a>
+    </div>
+</div>
+<div class="table-wrap">
+    <div class="table-toolbar">
+        <div class="tabs"><button class="tab is-on">Tất cả <span class="tab__count" id="cntAll">—</span></button></div>
+        <div class="search-mini"><input type="text" id="searchInput" placeholder="Tên toà, địa chỉ..."/></div>
+    </div>
+    <table class="data">
+        <thead><tr><th>Tên toà</th><th>Địa chỉ</th><th>Tầng</th><th>Phòng</th><th>Lấp đầy</th><th>Giá điện</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="7" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+    </table>
+</div>
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+async function load(q = '') {
+    const { data } = await AG.api('/buildings' + (q ? '?search=' + encodeURIComponent(q) : ''));
+    const rows = data.data || data;
+    document.getElementById('cntAll').textContent = rows.length;
+    const tbody = document.getElementById('tbody');
+    if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">
+            <div style="font-size:48px">🏢</div>
+            <div class="empty-state__title">Chưa có toà nhà</div>
+            <div>Bấm "+ Thêm toà nhà" để tạo toà đầu tiên.</div></div></td></tr>`;
+        return;
+    }
+    tbody.innerHTML = rows.map(b => {
+        const rooms = (b.rooms || []).length;
+        const occ = (b.rooms || []).filter(r => r.status === 'occupied').length;
+        const rate = rooms ? Math.round(occ * 100 / rooms) : 0;
+        return `<tr>
+            <td class="cell-strong">${b.name}</td>
+            <td class="cell-muted">${b.address}</td>
+            <td>${b.floors}</td>
+            <td>${rooms}</td>
+            <td><span class="pill ${rate>=70?'pill--green':rate>=30?'pill--amber':'pill--grey'}">${occ}/${rooms} (${rate}%)</span></td>
+            <td>${AG.fmt.num(3500)} ₫/kWh</td>
+            <td><div class="row-act">
+                <button title="Sửa" onclick="location.href='building-form.html?id=${b.id}'">✎</button>
+                <button class="danger" onclick="del(${b.id})" title="Xoá">🗑</button>
+            </div></td>
+        </tr>`;
+    }).join('');
+}
+async function del(id) {
+    if (!await AG.confirmAsync('Xoá toà này?')) return;
+    await AG.api('/buildings/' + id, { method:'DELETE' });
+    AG.toast('Đã xoá','success'); load();
+}
+document.getElementById('searchInput').addEventListener('input', e => {
+    clearTimeout(window._t); window._t = setTimeout(() => load(e.target.value), 400);
+});
+load();
+</script>
+</body></html>

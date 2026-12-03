@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Sự cố — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="issues">
+<div class="page-head">
+    <div><h1>Sự cố &amp; Báo hỏng</h1>
+    <div class="sub">Theo dõi báo hỏng từ khách, phân công kỹ thuật, ghi chi phí sửa.</div></div>
+    <div class="page-head__actions">
+        <button class="btn btn--primary" onclick="AG.openModal('issueModal')">+ Tạo sự cố</button>
+    </div>
+</div>
+<div class="table-wrap">
+    <div class="table-toolbar">
+        <div class="tabs">
+            <button class="tab is-on">Tất cả</button>
+            <button class="tab">Mới</button>
+            <button class="tab">Đang xử lý</button>
+            <button class="tab">Hoàn tất</button>
+        </div>
+    </div>
+    <table class="data">
+        <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Toà/Phòng</th><th>Ưu tiên</th>
+            <th>Người xử lý</th><th>CP sửa</th><th>Trạng thái</th></tr></thead>
+        <tbody><tr><td colspan="7"><div class="empty-state">
+            <div style="font-size:48px">🔧</div>
+            <div class="empty-state__title">Chưa có sự cố nào</div>
+            <div>Mỗi lần có hỏng hóc, tạo sự cố để theo dõi và ghi chi phí.</div>
+        </div></td></tr></tbody>
+    </table>
+</div>
+
+<div class="modal" id="issueModal">
+    <div class="modal__dialog">
+        <div class="modal__head">
+            <h3>Tạo sự cố mới</h3>
+            <button class="modal__close" onclick="AG.closeModal('issueModal')">×</button>
+        </div>
+        <form onsubmit="event.preventDefault();AG.toast('Đã tạo sự cố (demo)','success');AG.closeModal('issueModal');">
+            <div class="form-grid form-grid--2">
+                <div class="field"><label class="field__label">Toà nhà</label><select class="field__select"><option>441 DBP</option><option>158 XVNT</option></select></div>
+                <div class="field"><label class="field__label">Phòng</label><select class="field__select"><option>—</option></select></div>
+                <div class="field" style="grid-column: span 2"><label class="field__label">Tiêu đề</label><input class="field__input" placeholder="VD: Hỏng máy lạnh phòng 101..."/></div>
+                <div class="field" style="grid-column: span 2"><label class="field__label">Mô tả</label><textarea class="field__textarea" rows="3"></textarea></div>
+                <div class="field"><label class="field__label">Ưu tiên</label>
+                    <select class="field__select">
+                        <option value="low">Thấp</option><option value="medium" selected>Trung bình</option>
+                        <option value="high">Cao</option><option value="urgent">Khẩn cấp</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn--ghost" onclick="AG.closeModal('issueModal')">Huỷ</button>
+                <button type="submit" class="btn btn--primary">Tạo</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+</body></html>

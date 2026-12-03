@@ -1,0 +1,68 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Tạm trú — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="tamtru">
+<div class="page-head">
+    <div><h1>Tạm trú</h1>
+    <div class="sub">Khai trên VNeID trong 3 ngày từ khi khách vào. Người sắp hết hạn ở trên cùng.</div></div>
+</div>
+<div class="table-wrap">
+    <div class="table-toolbar">
+        <div class="tabs">
+            <button class="tab is-on" data-tab="pending">Chưa đăng ký <span class="tab__count" id="cntPending">0</span></button>
+            <button class="tab" data-tab="remove">Cần xoá <span class="tab__count" id="cntRemove">0</span></button>
+            <button class="tab" data-tab="done">Đã đăng ký <span class="tab__count" id="cntDone">0</span></button>
+        </div>
+        <div class="search-mini"><input type="text" placeholder="Tên, SĐT hoặc phòng"/></div>
+    </div>
+    <table class="data">
+        <thead><tr><th>Khách</th><th>SĐT</th><th>Phòng</th><th>Ngày vào</th><th>Số ngày</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="6" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+    </table>
+</div>
+<div class="info-banner" style="margin-top:14px">
+    💡 Khách tự khai thì bấm <strong>"Khách tự khai"</strong> (icon 📱) để chép sẵn hướng dẫn và mã Zalo của khách.
+</div>
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+let currentTab = 'pending';
+async function load(tab) {
+    currentTab = tab;
+    document.querySelectorAll('.tab[data-tab]').forEach(t => t.classList.toggle('is-on', t.dataset.tab === tab));
+    const { data } = await AG.api('/tamtru?tab=' + tab);
+    const rows = data.data || data;
+    document.getElementById('cnt' + {pending:'Pending', remove:'Remove', done:'Done'}[tab]).textContent = rows.length;
+    document.getElementById('tbody').innerHTML = rows.length ? rows.map(r => {
+        const days = Math.floor((Date.now() - new Date(r.created_at || r.tenant?.created_at || Date.now())) / 86400000);
+        const warn = days >= 3 ? 'pill--red' : 'pill--amber';
+        return `<tr>
+            <td class="cell-strong">${r.tenant?.name || '—'}</td>
+            <td>${r.tenant?.phone || '—'}</td>
+            <td>${r.contract?.room?.building?.name || ''}/${r.contract?.room?.code || '—'}</td>
+            <td>${AG.fmt.date(r.contract?.start_date || r.created_at)}</td>
+            <td><span class="pill ${warn}">${days} ngày</span></td>
+            <td><div class="row-act">
+                ${tab === 'pending' ? `<button onclick="markDone('${r.id}')" title="Đã khai">✓</button>` : ''}
+                ${tab === 'pending' ? `<button onclick="selfDeclare('${r.id}')" title="Khách tự khai">📱</button>` : ''}
+                ${tab === 'remove' ? `<button onclick="markRemoved('${r.id}')" title="Đã xoá">✓</button>` : ''}
+            </div></td>
+        </tr>`;
+    }).join('') : `<tr><td colspan="6"><div class="empty-state">
+        <div style="font-size:48px">✓</div>
+        <div class="empty-state__title">Không còn ai ${ {'pending':'chưa khai tạm trú','remove':'cần xoá tạm trú','done':'đã đăng ký'}[tab] }.</div>
+    </div></td></tr>`;
+}
+async function markDone(id) { await AG.api(`/tamtru/${id}/done`, { method: 'POST' }); AG.toast('Đã đánh dấu', 'success'); load(currentTab); }
+async function markRemoved(id) { await AG.api(`/tamtru/${id}/remove`, { method: 'POST' }); AG.toast('Đã xoá', 'success'); load(currentTab); }
+function selfDeclare(id) {
+    navigator.clipboard.writeText('https://zalo.me/aghouse/tamtru/' + id);
+    AG.toast('Đã copy link Zalo', 'success');
+}
+document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => load(t.dataset.tab)));
+load('pending');
+</script>
+</body></html>

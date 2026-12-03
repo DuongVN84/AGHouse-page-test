@@ -1,0 +1,174 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Thêm khách thuê — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="tenants">
+<div class="crumb"><a href="tenants.html">← Danh sách khách</a></div>
+<div class="page-head">
+    <div><h1>Thêm khách thuê</h1><div class="sub">Nhập một lần: khách thuê, hợp đồng và phương tiện</div></div>
+    <div class="page-head__actions">
+        <button class="btn btn--ghost" onclick="history.back()">Huỷ</button>
+        <button form="tenantForm" type="submit" class="btn btn--primary">Lưu</button>
+    </div>
+</div>
+<form id="tenantForm" class="layout-form">
+<div>
+    <div class="form-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <h3 class="form-section__title" style="margin:0">Khách thuê</h3>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px">Người nước ngoài <span class="toggle" id="foreignerToggle"></span></label>
+        </div>
+        <div class="form-grid form-grid--3">
+            <div class="field"><label class="field__label">Họ tên <span class="req">*</span></label><input type="text" name="name" class="field__input" required/></div>
+            <div class="field"><label class="field__label">Số điện thoại <span class="req">*</span></label><input type="tel" name="phone" class="field__input" required/></div>
+            <div class="field"><label class="field__label">Ngày sinh</label><input type="date" name="dob" class="field__input"/></div>
+            <div class="field"><label class="field__label">Số căn cước <span class="req">*</span></label><input type="text" name="cccd" class="field__input" required/></div>
+            <div class="field"><label class="field__label">Ngày cấp <span class="req">*</span></label><input type="date" name="cccd_date" class="field__input" required/></div>
+            <div class="field"><label class="field__label">Quê quán</label><input type="text" name="hometown" class="field__input"/></div>
+        </div>
+    </div>
+
+    <div class="form-section">
+        <h3 class="form-section__title">Hợp đồng gắn kèm</h3>
+        <div class="form-grid form-grid--3">
+            <div class="field"><label class="field__label">Phòng</label><select name="contract_room_id" id="roomSelect" class="field__select"><option value="">Chọn phòng</option></select></div>
+            <div class="field"><label class="field__label">Ngày vào</label><input type="date" name="contract_start_date" class="field__input"/></div>
+            <div class="field"><label class="field__label">Thời hạn</label>
+                <select name="contract_duration" class="field__select">
+                    <option value="6">6 tháng</option><option value="12" selected>12 tháng</option><option value="24">24 tháng</option>
+                </select>
+            </div>
+            <div class="field"><label class="field__label">Giá thuê</label>
+                <div class="field__suffix" data-suffix="₫"><input type="number" name="contract_rent" class="field__input"/></div>
+            </div>
+            <div class="field"><label class="field__label">Tiền cọc</label>
+                <div class="field__suffix" data-suffix="₫"><input type="number" name="contract_deposit" class="field__input"/></div>
+            </div>
+            <div class="field"><label class="field__label">Ngày đóng tiền</label>
+                <select name="contract_payment_day" class="field__select">
+                    <option value="5" selected>Ngày 5 hàng tháng</option><option value="1">Ngày 1</option><option value="10">Ngày 10</option>
+                </select>
+            </div>
+        </div>
+        <p class="field__hint" style="margin-top:8px">Chưa chọn phòng: chỉ lưu hồ sơ khách, chưa tạo hợp đồng.</p>
+    </div>
+
+    <div class="form-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <h3 class="form-section__title" style="margin:0">Phương tiện</h3>
+            <button type="button" class="btn btn--ghost" id="addVehicleBtn">+ Phương tiện</button>
+        </div>
+        <div id="vehiclesContainer"></div>
+        <p class="field__hint">Cộng vào hoá đơn hàng tháng.</p>
+    </div>
+
+    <div class="form-actions">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px">
+            <input type="checkbox" name="declare_tamtru" checked/>
+            Khai tạm trú sau khi lưu
+        </label>
+    </div>
+</div>
+<aside class="preview-panel">
+    <h3>📷 Căn cước</h3>
+    <div style="margin-bottom:12px"><div class="upload-slot">
+        <div class="upload-slot__title">Căn cước mặt trước</div>
+        <div class="upload-slot__hint">Chụp ảnh — Tự điền thông tin</div>
+    </div></div>
+    <div><div class="upload-slot">
+        <div class="upload-slot__title">Căn cước mặt sau</div>
+        <div class="upload-slot__hint">Chụp ảnh</div>
+    </div></div>
+    <p class="field__hint" style="margin-top:12px">Chụp căn cước để tự điền thông tin. Ảnh chỉ dùng để đọc, không lưu lại.</p>
+</aside>
+</form>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+let vehicleIdx = 0;
+async function loadRooms() {
+    const { data } = await AG.api('/rooms?status=vacant');
+    const rooms = data.data || data;
+    const sel = document.getElementById('roomSelect');
+    rooms.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = `${r.building?.name || ''} / ${r.code}`;
+        opt.dataset.price = r.base_price || '';
+        sel.appendChild(opt);
+    });
+}
+document.getElementById('roomSelect').addEventListener('change', e => {
+    const p = e.target.selectedOptions[0]?.dataset.price;
+    if (p) {
+        document.querySelector('[name=contract_rent]').value = p;
+        document.querySelector('[name=contract_deposit]').value = p;
+    }
+});
+document.getElementById('foreignerToggle').addEventListener('click', (e) => {
+    const t = e.currentTarget;
+    t.classList.toggle('is-on');
+});
+function addVehicle() {
+    const i = vehicleIdx++;
+    const html = `<div class="form-grid form-grid--3" style="margin-bottom:10px" data-vrow>
+        <div class="field"><label class="field__label">Loại</label>
+            <select name="veh_type_${i}" class="field__select">
+                <option value="motorbike">Xe máy</option><option value="car">Ô tô</option><option value="electric">Xe điện</option>
+            </select>
+        </div>
+        <div class="field"><label class="field__label">Biển số</label><input type="text" name="veh_plate_${i}" class="field__input"/></div>
+        <div class="field"><label class="field__label">Phí gửi</label>
+            <div class="field__suffix" data-suffix="₫"><input type="number" name="veh_fee_${i}" class="field__input" value="100000"/></div>
+        </div>
+        <div style="grid-column: span 3;text-align:right">
+            <button type="button" class="btn btn--ghost" onclick="this.closest('[data-vrow]').remove()">Bỏ</button>
+        </div>
+    </div>`;
+    document.getElementById('vehiclesContainer').insertAdjacentHTML('beforeend', html);
+}
+document.getElementById('addVehicleBtn').addEventListener('click', addVehicle);
+addVehicle();
+
+document.getElementById('tenantForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const vehicles = [];
+    for (let i = 0; i < vehicleIdx; i++) {
+        const plate = fd.get(`veh_plate_${i}`);
+        if (plate) vehicles.push({
+            vehicle_type: fd.get(`veh_type_${i}`),
+            plate_number: plate,
+            monthly_fee: parseInt(fd.get(`veh_fee_${i}`) || 100000)
+        });
+    }
+    const body = {
+        name: fd.get('name'), phone: fd.get('phone'), dob: fd.get('dob'),
+        cccd: fd.get('cccd'), hometown: fd.get('hometown'),
+        is_foreigner: false,
+        declare_tamtru: fd.get('declare_tamtru') === 'on',
+        vehicles,
+    };
+    if (fd.get('contract_room_id')) {
+        body.contract = {
+            room_id: parseInt(fd.get('contract_room_id')),
+            start_date: fd.get('contract_start_date') || new Date().toISOString().slice(0,10),
+            duration: parseInt(fd.get('contract_duration')),
+            rent: parseInt(fd.get('contract_rent')),
+            deposit: parseInt(fd.get('contract_deposit') || 0),
+            payment_day: parseInt(fd.get('contract_payment_day')),
+        };
+    }
+    try {
+        await AG.api('/tenants', { method: 'POST', body });
+        AG.toast('Đã lưu khách', 'success');
+        setTimeout(() => location.href = 'tenants.html', 800);
+    } catch(err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
+});
+
+loadRooms();
+</script>
+</body></html>

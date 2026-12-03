@@ -1,0 +1,208 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Thêm toà nhà — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="buildings">
+<div class="crumb"><a href="buildings.html">← Toà nhà &amp; phòng</a></div>
+<div class="page-head">
+    <div><h1>Thêm toà nhà</h1><div class="sub">Đặt số phòng theo tầng, đổi tên sau được.</div></div>
+</div>
+<form id="buildingForm" class="layout-form">
+<div>
+    <div class="form-section">
+        <h3 class="form-section__title">Thông tin cơ bản</h3>
+        <div class="form-grid form-grid--2">
+            <div class="field"><label class="field__label">Tên toà nhà <span class="req">*</span></label><input type="text" name="name" class="field__input" required placeholder="VD: 441 DBP"/></div>
+            <div class="field"><label class="field__label">Mã toà <span class="req">*</span></label><input type="text" name="code" class="field__input" required placeholder="VD: P10"/></div>
+            <div class="field" style="grid-column: span 2"><label class="field__label">Địa chỉ <span class="req">*</span></label><input type="text" name="address" class="field__input" required/></div>
+            <div class="field"><label class="field__label">Người ký hợp đồng</label>
+                <select name="owner_id" class="field__select"><option value="1">Chủ tài khoản (Admin)</option></select>
+            </div>
+            <div class="field"><label class="field__label">Trạng thái</label>
+                <select name="status" class="field__select"><option value="active">Đang hoạt động</option><option value="paused">Tạm dừng</option></select>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-section">
+        <h3 class="form-section__title">Đánh số phòng</h3>
+        <div class="seg" style="margin-bottom:14px">
+            <label class="seg__item is-on"><input type="radio" name="room_numbering" value="by_floor" checked hidden/> 101, 102... theo tầng</label>
+            <label class="seg__item"><input type="radio" name="room_numbering" value="sequential" hidden/> 1, 2, 3... liên nhau</label>
+            <label class="seg__item"><input type="radio" name="room_numbering" value="custom" hidden/> Kiểu khác (A1, B1...)</label>
+        </div>
+        <div class="field__label" style="margin-bottom:6px">Tầng khác</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+            <button type="button" class="pill-btn tier-extra" data-floor="hầm">Tầng hầm</button>
+            <button type="button" class="pill-btn tier-extra" data-floor="trệt">Tầng trệt</button>
+            <button type="button" class="pill-btn tier-extra" data-floor="lửng">Tầng lửng</button>
+        </div>
+        <div class="form-grid form-grid--3">
+            <div class="field"><label class="field__label">Số tầng lầu</label><input type="number" id="inpFloors" class="field__input" value="3" min="1" max="30"/></div>
+            <div class="field"><label class="field__label">Số phòng đầu tầng 1</label><input type="number" id="inpFirstRoom" class="field__input" value="101"/></div>
+            <div class="field"><label class="field__label">Giá phòng</label>
+                <div class="field__suffix" data-suffix="₫"><input type="number" name="default_price" class="field__input" placeholder="5500000"/></div>
+            </div>
+            <div class="field"><label class="field__label">Diện tích</label>
+                <div class="field__suffix" data-suffix="m²"><input type="number" name="default_area" class="field__input" placeholder="25"/></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-section">
+        <h3 class="form-section__title">Giá điện nước</h3>
+        <div class="form-grid form-grid--3">
+            <div class="field"><label class="field__label">Giá điện một số</label>
+                <div class="field__suffix" data-suffix="₫"><input type="number" name="elec_price" class="field__input" value="3500"/></div>
+            </div>
+            <div class="field"><label class="field__label">Tính tiền nước</label>
+                <select name="water_mode" id="waterMode" class="field__select"><option value="person">Theo đầu người</option><option value="meter">Theo đồng hồ</option></select>
+            </div>
+            <div class="field"><label class="field__label"><span id="waterLabel">Giá nước một người</span></label>
+                <div class="field__suffix" data-suffix="₫"><input type="number" name="water_price" class="field__input" value="100000"/></div>
+            </div>
+        </div>
+        <div class="info-banner">Giá điện 3.500đ/số, nước 100.000đ/người là gợi ý. Có thể sửa ngay hoặc ở bước Giá điện nước.</div>
+    </div>
+
+    <div class="form-section">
+        <h3 class="form-section__title">Số phòng mỗi tầng</h3>
+        <table class="data" style="margin-bottom:0">
+            <thead><tr><th>Tầng</th><th>Phòng</th><th style="text-align:right;width:120px">Số phòng</th></tr></thead>
+            <tbody id="floorConfigBody"></tbody>
+        </table>
+        <div style="margin-top:12px;color:var(--text-500);font-size:13px">
+            Tổng <span id="totalRooms" class="cell-strong">0</span> phòng.
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <button type="button" class="btn btn--ghost" onclick="history.back()">Huỷ</button>
+        <button type="submit" class="btn btn--primary">Lưu</button>
+    </div>
+</div>
+<aside class="preview-panel">
+    <h3>Xem trước</h3>
+    <div id="previewBody"></div>
+</aside>
+</form>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+const state = { extraFloors: new Set(), floors: 3, firstRoomNo: 101, roomNumbering: 'by_floor', perFloor: {} };
+
+document.querySelectorAll('.seg__item').forEach(el => el.addEventListener('click', (e) => {
+    e.preventDefault();
+    el.parentElement.querySelectorAll('.seg__item').forEach(x => x.classList.remove('is-on'));
+    el.classList.add('is-on');
+    el.querySelector('input').checked = true;
+    state.roomNumbering = el.querySelector('input').value;
+    renderPreview();
+}));
+document.querySelectorAll('.tier-extra').forEach(btn => btn.addEventListener('click', () => {
+    const f = btn.dataset.floor;
+    if (state.extraFloors.has(f)) { state.extraFloors.delete(f); btn.style.background = ''; btn.style.color = ''; }
+    else { state.extraFloors.add(f); btn.style.background = 'var(--brand-blue)'; btn.style.color = 'white'; }
+    renderFloorConfig(); renderPreview();
+}));
+document.getElementById('waterMode').addEventListener('change', e => {
+    document.getElementById('waterLabel').textContent = e.target.value === 'person' ? 'Giá nước một người' : 'Giá nước một m³';
+});
+document.getElementById('inpFloors').addEventListener('input', e => {
+    state.floors = parseInt(e.target.value) || 1; renderFloorConfig(); renderPreview();
+});
+document.getElementById('inpFirstRoom').addEventListener('input', e => {
+    state.firstRoomNo = parseInt(e.target.value) || 101; renderPreview();
+});
+
+function renderFloorConfig() {
+    const body = document.getElementById('floorConfigBody');
+    const rows = [];
+    for (const extra of state.extraFloors) {
+        if (state.perFloor[extra] === undefined) state.perFloor[extra] = 1;
+        rows.push({ label: 'Tầng ' + extra, key: extra });
+    }
+    for (let f = 1; f <= state.floors; f++) {
+        const key = 'f' + f;
+        if (state.perFloor[key] === undefined) state.perFloor[key] = 5;
+        rows.push({ label: 'Tầng ' + f, key, floor: f });
+    }
+    Object.keys(state.perFloor).forEach(k => { if (!rows.some(r => r.key === k)) delete state.perFloor[k]; });
+    body.innerHTML = rows.map(r => {
+        let rangeText = '—';
+        if (r.floor) {
+            const start = state.roomNumbering === 'sequential'
+                ? Object.entries(state.perFloor).filter(([k,_]) => k.startsWith('f') && parseInt(k.slice(1)) < r.floor).reduce((s,[,v]) => s+v, 0) + state.firstRoomNo
+                : (r.floor * 100 + 1);
+            rangeText = `${start} đến ${start + state.perFloor[r.key] - 1}`;
+        }
+        return `<tr>
+            <td class="cell-strong">${r.label}</td>
+            <td class="cell-muted">${rangeText}</td>
+            <td style="text-align:right"><input type="number" min="1" max="50" value="${state.perFloor[r.key]}" data-floor="${r.key}" class="field__input" style="width:100px;text-align:right"/></td>
+        </tr>`;
+    }).join('');
+    body.querySelectorAll('input[data-floor]').forEach(inp => inp.addEventListener('input', (e) => {
+        state.perFloor[e.target.dataset.floor] = parseInt(e.target.value) || 1; renderPreview();
+    }));
+}
+
+function renderPreview() {
+    const parts = []; let total = 0; let runningNo = state.firstRoomNo;
+    for (const extra of state.extraFloors) {
+        const count = state.perFloor[extra] || 1; total += count;
+        const rooms = [];
+        for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${extra.toUpperCase()}${i+1}</span>`);
+        parts.push(`<div class="floor-row"><div class="floor-row__title">Tầng ${extra}</div><div class="floor-row__rooms">${rooms.join('')}</div></div>`);
+    }
+    for (let f = 1; f <= state.floors; f++) {
+        const count = state.perFloor['f'+f] || 0; total += count;
+        const rooms = [];
+        if (state.roomNumbering === 'by_floor') {
+            const start = f * 100 + 1;
+            for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${start + i}</span>`);
+        } else if (state.roomNumbering === 'sequential') {
+            for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${runningNo++}</span>`);
+        } else {
+            const letter = String.fromCharCode(64 + f);
+            for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${letter}${i+1}</span>`);
+        }
+        parts.push(`<div class="floor-row"><div class="floor-row__title">Tầng ${f}</div><div class="floor-row__rooms">${rooms.join('')}</div></div>`);
+    }
+    document.getElementById('previewBody').innerHTML = parts.join('');
+    document.getElementById('totalRooms').textContent = total;
+}
+
+document.getElementById('buildingForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const data = Object.fromEntries(fd);
+    const roomsBulk = [];
+    for (const extra of state.extraFloors)
+        roomsBulk.push({ floor: extra, rooms_per_floor: state.perFloor[extra] || 1 });
+    for (let f = 1; f <= state.floors; f++) {
+        const count = state.perFloor['f'+f];
+        if (count) {
+            const start = data.room_numbering === 'by_floor' ? f * 100 + 1 : null;
+            roomsBulk.push({ floor: String(f), rooms_per_floor: count, start_number: start });
+        }
+    }
+    try {
+        await AG.api('/buildings', { method: 'POST', body: {
+            code: data.code, name: data.name, address: data.address,
+            owner_id: 1, floors: state.floors, room_numbering: state.roomNumbering,
+            default_area: data.default_area ? parseFloat(data.default_area) : null,
+            default_price: data.default_price ? parseInt(data.default_price) : null,
+            status: data.status, rooms_bulk: roomsBulk,
+        }});
+        AG.toast('Đã tạo toà nhà', 'success');
+        setTimeout(() => location.href = 'buildings.html', 800);
+    } catch(err) { AG.toast(err.error?.message || 'Lỗi tạo', 'error'); }
+});
+
+renderFloorConfig(); renderPreview();
+</script>
+</body></html>

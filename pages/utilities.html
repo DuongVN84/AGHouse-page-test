@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Điện nước — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="utilities">
+<div class="page-head">
+    <div><h1 id="pageTitle">Ghi điện nước</h1><div class="sub">Nhập chỉ số đầu và cuối của từng phòng.</div></div>
+    <div class="page-head__actions">
+        <select id="buildingSel" class="field__select" style="width:auto"></select>
+        <button class="btn btn--primary" id="saveBtn">💾 Lưu tất cả</button>
+    </div>
+</div>
+<div class="table-wrap">
+    <table class="data">
+        <thead><tr>
+            <th>Phòng</th><th>Khách thuê</th>
+            <th>Điện đầu</th><th>Điện cuối</th><th>Số dùng</th>
+            <th>Nước đầu</th><th>Nước cuối</th><th>Số người</th>
+        </tr></thead>
+        <tbody id="tbody"><tr><td colspan="8" style="text-align:center;padding:40px">Chọn toà…</td></tr></tbody>
+    </table>
+</div>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+let currentBuilding = null;
+async function loadBuildings() {
+    const { data } = await AG.api('/buildings');
+    const rows = data.data || data;
+    const sel = document.getElementById('buildingSel');
+    sel.innerHTML = rows.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+    if (rows.length) { currentBuilding = rows[0].id; loadRooms(); }
+}
+async function loadRooms() {
+    const { data } = await AG.api('/rooms?building_id=' + currentBuilding);
+    const rooms = data.data || data;
+    document.getElementById('tbody').innerHTML = rooms.map(r => `
+        <tr data-room="${r.id}">
+            <td class="cell-strong">${r.code}</td>
+            <td>${r.active_contract?.tenant?.name || '<span class="cell-muted">Trống</span>'}</td>
+            <td><input type="number" name="elec_start" class="field__input" style="width:100px"/></td>
+            <td><input type="number" name="elec_end" class="field__input" style="width:100px"/></td>
+            <td class="used-elec cell-muted">—</td>
+            <td><input type="number" name="water_start" class="field__input" style="width:100px"/></td>
+            <td><input type="number" name="water_end" class="field__input" style="width:100px"/></td>
+            <td><input type="number" name="num_persons" class="field__input" style="width:80px" value="${r.active_contract?.num_tenants || 1}"/></td>
+        </tr>
+    `).join('');
+    document.querySelectorAll('[data-room] input').forEach(inp => inp.addEventListener('input', recalcRow));
+}
+function recalcRow(e) {
+    const tr = e.target.closest('[data-room]');
+    const s = parseFloat(tr.querySelector('[name=elec_start]').value) || 0;
+    const ee = parseFloat(tr.querySelector('[name=elec_end]').value) || 0;
+    tr.querySelector('.used-elec').textContent = ee > s ? (ee - s) + ' kWh' : '—';
+}
+document.getElementById('buildingSel').addEventListener('change', e => {
+    currentBuilding = e.target.value; loadRooms();
+});
+document.getElementById('saveBtn').addEventListener('click', async () => {
+    const readings = [];
+    document.querySelectorAll('[data-room]').forEach(tr => {
+        const es = tr.querySelector('[name=elec_start]').value;
+        const ee = tr.querySelector('[name=elec_end]').value;
+        if (es === '' && ee === '') return;
+        readings.push({
+            room_id: parseInt(tr.dataset.room),
+            elec_start: parseFloat(es) || 0,
+            elec_end: parseFloat(ee) || 0,
+            num_persons: parseInt(tr.querySelector('[name=num_persons]').value) || null,
+        });
+    });
+    if (!readings.length) return AG.toast('Chưa có chỉ số nào để lưu', 'error');
+    await AG.api('/utilities/readings', { method: 'POST',
+        body: { month: new Date().getMonth()+1, year: new Date().getFullYear(), readings } });
+    AG.toast(`Đã lưu ${readings.length} chỉ số`, 'success');
+});
+document.getElementById('pageTitle').textContent = `Ghi điện nước tháng ${new Date().getMonth()+1}/${new Date().getFullYear()}`;
+loadBuildings();
+</script>
+</body></html>

@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Khách thuê — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="tenants">
+<div class="page-head">
+    <div class="page-head__left"><h1>Danh sách khách thuê</h1>
+    <div class="sub">Quản lý hồ sơ khách và hợp đồng gắn kèm</div></div>
+    <div class="page-head__actions">
+        <a href="tenant-form.html" class="btn btn--primary">+ Thêm khách</a>
+    </div>
+</div>
+<div class="table-wrap">
+    <div class="table-toolbar">
+        <div class="tabs">
+            <button class="tab is-on" data-f="all">Tất cả <span class="tab__count" id="cntAll">—</span></button>
+            <button class="tab" data-f="occupying">Đang ở <span class="tab__count" id="cntOccup">—</span></button>
+        </div>
+        <div class="search-mini"><input type="text" id="searchInput" placeholder="Tên, SĐT, CCCD..."/></div>
+    </div>
+    <table class="data">
+        <thead><tr><th>Khách thuê</th><th>SĐT</th><th>Phòng</th><th>Ngày vào</th><th>Phương tiện</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="6" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+    </table>
+</div>
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+async function load(q = '') {
+    const { data } = await AG.api('/tenants' + (q ? '?search=' + encodeURIComponent(q) : ''));
+    const rows = data.data || data;
+    document.getElementById('cntAll').textContent = rows.length;
+    document.getElementById('cntOccup').textContent = rows.filter(r => r.active_contract).length;
+    document.getElementById('tbody').innerHTML = rows.length ? rows.map(t => `
+        <tr>
+            <td class="cell-strong">${t.name}</td>
+            <td>${t.phone}</td>
+            <td>${t.active_contract?.room ? `${t.active_contract.room.building?.name || ''} / ${t.active_contract.room.code}` : '<span class="pill pill--grey">Chưa thuê</span>'}</td>
+            <td>${AG.fmt.date(t.active_contract?.start_date)}</td>
+            <td>${(t.vehicles||[]).length} xe</td>
+            <td><div class="row-act"><button title="Xem">👁</button></div></td>
+        </tr>
+    `).join('') : `<tr><td colspan="6"><div class="empty-state">
+        <div style="font-size:48px">👥</div>
+        <div class="empty-state__title">Chưa có khách</div></div></td></tr>`;
+}
+document.getElementById('searchInput').addEventListener('input', e => {
+    clearTimeout(window._t); window._t = setTimeout(() => load(e.target.value), 400);
+});
+load();
+</script>
+</body></html>

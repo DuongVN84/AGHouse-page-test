@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Mẫu hợp đồng — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="contracts">
+<div class="crumb"><a href="contracts.html">← Hợp đồng</a></div>
+<div class="page-head"><div><h1>Mẫu hợp đồng</h1><div class="sub">Dùng mẫu có sẵn hoặc tải mẫu riêng lên.</div></div></div>
+<div class="layout-form">
+<div>
+    <div class="form-section">
+        <h3 class="form-section__title">Mẫu của AG^House</h3>
+        <div style="padding:14px;border:1px solid var(--border-soft);border-radius:var(--r);display:flex;gap:12px;align-items:center;margin-bottom:8px">
+            <span style="font-size:32px">📄</span>
+            <div style="flex:1">
+                <div class="cell-strong">Hợp đồng chuẩn AG^House</div>
+                <div class="cell-muted" style="font-size:12px">AGHouse_Standard.docx · 18 ô tự điền</div>
+            </div>
+            <span class="pill pill--green">Đang dùng</span>
+        </div>
+    </div>
+    <div class="form-section">
+        <h3 class="form-section__title">Mẫu riêng của anh chị</h3>
+        <p class="form-section__sub">File Word (.docx)</p>
+        <div class="upload-slot" onclick="document.getElementById('customFile').click()">
+            <div class="upload-slot__title">⬆ Nhập file</div>
+            <div class="upload-slot__hint">Tải file mẫu, sửa trong Word rồi bấm Nhập file.</div>
+        </div>
+        <input type="file" id="customFile" hidden accept=".docx"/>
+    </div>
+    <details class="form-section" style="cursor:pointer">
+        <summary style="font-weight:600;color:var(--text-900)">▼ Cách soạn mẫu hợp đồng trong Word</summary>
+        <div style="margin-top:14px;color:var(--text-700);font-size:13px;line-height:1.6">
+            <p>1. Mở file Word mẫu (hoặc tạo mới).</p>
+            <p>2. Ở chỗ cần điền thông tin, gõ mã placeholder: <code>${'{'}tenantName{'}'}</code></p>
+            <p>3. Bấm từng chip "Ô tự điền" bên phải để copy mã.</p>
+            <p>4. Lưu file .docx và bấm "Nhập file".</p>
+            <p>5. Khi tạo HĐ, chọn mẫu → "Xuất file" → có file đã điền sẵn.</p>
+        </div>
+    </details>
+</div>
+<aside class="preview-panel">
+    <h3>Các ô AG^House tự điền</h3>
+    <p class="field__hint" style="margin-bottom:12px">Bấm để chép, rồi dán vào file Word.</p>
+    <div id="chipsContainer"></div>
+    <button class="btn btn--primary btn--lg" style="width:100%;margin-top:14px">⬇ Xuất file</button>
+</aside>
+</div>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+const FIELDS = [
+    ['Thông tin khách thuê', ['tenantName','tenantPhone','tenantHometown']],
+    ['Thông tin căn cước',   ['tenantCCCD']],
+    ['Số phòng',             ['roomCode','buildingName']],
+    ['Tiền phòng',           ['rent']],
+    ['Tiền cọc',             ['deposit']],
+    ['Ngày bắt đầu',         ['startDate']],
+    ['Ngày kết thúc',        ['endDate']],
+    ['Giá điện, nước',       ['elecPrice','waterPrice']],
+    ['Thông tin chủ trọ',    ['ownerName','ownerPhone']],
+    ['Địa chỉ toà nhà',      ['buildingAddress']],
+    ['Số hợp đồng',          ['contractCode']],
+];
+document.getElementById('chipsContainer').innerHTML = FIELDS.map(([label, keys]) => `
+    <div style="margin-bottom:10px">
+        <div style="font-size:12px;color:var(--text-500);margin-bottom:4px">${label}</div>
+        ${keys.map(k => `<span class="chip" onclick="copyField('${k}')" title="Copy">${k}</span>`).join('')}
+    </div>
+`).join('');
+function copyField(k) {
+    navigator.clipboard.writeText('${' + k + '}');
+    AG.toast(`Đã copy \${${k}}`, 'success');
+}
+</script>
+</body></html>

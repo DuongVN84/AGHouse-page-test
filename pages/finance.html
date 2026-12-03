@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Thu chi — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="finance">
+<div class="page-head">
+    <div><h1 id="pageTitle">Thu chi</h1>
+    <div class="sub">Sổ quỹ ngoài hoá đơn: lương, phí marketing, bảo trì, thuê HQ...</div></div>
+    <div class="page-head__actions">
+        <button class="btn btn--primary" onclick="AG.openModal('entryModal')">+ Khoản mới</button>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card" style="border-left:4px solid #22C55E">
+        <div class="kpi-label">Tổng thu tháng</div>
+        <div class="kpi-value" style="color:#15803D" id="kpiIn">—</div>
+    </div>
+    <div class="kpi-card" style="border-left:4px solid #DC2626">
+        <div class="kpi-label">Tổng chi tháng</div>
+        <div class="kpi-value" style="color:#991B1B" id="kpiOut">—</div>
+    </div>
+    <div class="kpi-card" style="border-left:4px solid var(--brand-blue)">
+        <div class="kpi-label">LN ròng tháng</div>
+        <div class="kpi-value" id="kpiProfit">—</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <div class="table-toolbar">
+        <div class="tabs">
+            <button class="tab is-on" data-t="income">Khoản thu <span class="tab__count">0</span></button>
+            <button class="tab" data-t="expense">Khoản chi <span class="tab__count">0</span></button>
+        </div>
+    </div>
+    <table class="data">
+        <thead><tr><th>Ngày</th><th>Toà</th><th>Loại</th><th>Danh mục</th><th>Số tiền</th><th>Ghi chú</th></tr></thead>
+        <tbody><tr><td colspan="6"><div class="empty-state">
+            <div style="font-size:48px">💰</div>
+            <div class="empty-state__title">Chưa có khoản thu/chi nào</div>
+            <div>Bấm "+ Khoản mới" để ghi nhận.</div>
+        </div></td></tr></tbody>
+    </table>
+</div>
+
+<div class="modal" id="entryModal">
+    <div class="modal__dialog">
+        <div class="modal__head">
+            <h3>Thêm khoản thu/chi</h3>
+            <button class="modal__close" onclick="AG.closeModal('entryModal')">×</button>
+        </div>
+        <form onsubmit="event.preventDefault();AG.toast('Đã lưu (demo)','success');AG.closeModal('entryModal');">
+            <div class="form-grid form-grid--2">
+                <div class="field"><label class="field__label">Loại</label>
+                    <select class="field__select"><option value="income">Khoản thu</option><option value="expense">Khoản chi</option></select>
+                </div>
+                <div class="field"><label class="field__label">Toà nhà</label><select class="field__select"><option>HQ (không thuộc toà)</option></select></div>
+                <div class="field"><label class="field__label">Danh mục</label><input class="field__input" placeholder="Lương / Marketing / Bảo trì"/></div>
+                <div class="field"><label class="field__label">Số tiền</label>
+                    <div class="field__suffix" data-suffix="₫"><input type="number" class="field__input"/></div>
+                </div>
+                <div class="field"><label class="field__label">Ngày</label><input type="date" class="field__input"/></div>
+                <div class="field"><label class="field__label">Hình thức</label>
+                    <select class="field__select"><option>Tiền mặt</option><option>Chuyển khoản</option></select>
+                </div>
+                <div class="field" style="grid-column: span 2"><label class="field__label">Mô tả</label><input class="field__input"/></div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn--ghost" onclick="AG.closeModal('entryModal')">Huỷ</button>
+                <button type="submit" class="btn btn--primary">Lưu</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+const now = new Date();
+document.getElementById('pageTitle').textContent = `Thu chi tháng ${now.getMonth()+1}`;
+(async () => {
+    const { data } = await AG.api('/dashboard/overview');
+    document.getElementById('kpiIn').textContent = AG.fmt.vnd(data.collected_month);
+    document.getElementById('kpiOut').textContent = AG.fmt.vnd(0);
+    document.getElementById('kpiProfit').textContent = AG.fmt.vnd(data.collected_month);
+})();
+</script>
+</body></html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Tổng quan — AG^House.vn</title>
+    <link rel="stylesheet" href="assets/styles.css"/>
+    <link rel="icon" href="assets/logo.svg" type="image/svg+xml"/>
+</head>
+<body data-active="dashboard">
+
+<div class="page-head">
+    <div class="page-head__left">
+        <h1 id="greeting">Chào buổi sáng</h1>
+        <div class="sub" id="todayLabel">—</div>
+    </div>
+</div>
+
+<div class="kpi-grid" id="kpiGrid">
+    <div class="kpi-card"><div class="kpi-label">Số toà</div><div class="kpi-value" data-kpi="buildings">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">Số phòng</div><div class="kpi-value" data-kpi="rooms">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">Lấp đầy %</div><div class="kpi-value" data-kpi="occupancy_rate">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">DT tháng (M)</div><div class="kpi-value" data-kpi="revenue_month">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">Đã thu (M)</div><div class="kpi-value" data-kpi="collected_month">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">HĐ chưa thu</div><div class="kpi-value" data-kpi="unpaid_invoices">—</div></div>
+</div>
+
+<div class="grid">
+    <div class="card card--main">
+        <h3 class="card__sideTitle">📈 Doanh thu tháng</h3>
+        <div id="revBars" style="margin-top:16px"></div>
+    </div>
+    <div class="card card--side">
+        <h3 class="card__sideTitle">⚡ Cần làm hôm nay</h3>
+        <ul id="todoList" class="quick-list"><li class="quick-item">Đang tải...</li></ul>
+    </div>
+</div>
+
+<script src="assets/mock-db.js"></script>
+<script src="assets/aghouse.js"></script>
+<script src="assets/layout.js"></script>
+<script>
+(async () => {
+    const h = new Date().getHours();
+    const g = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+    document.getElementById('greeting').textContent = `${g}, ${MockDB.currentUser()?.name || 'anh chị'}`;
+    const d = new Date();
+    document.getElementById('todayLabel').textContent =
+        ['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'][d.getDay()] +
+        `, ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+
+    const { data } = await AG.api('/dashboard/overview');
+    document.querySelectorAll('[data-kpi]').forEach(el => {
+        const k = el.dataset.kpi; let v = data[k];
+        if (k === 'revenue_month' || k === 'collected_month') v = (v/1000000).toFixed(1) + ' M';
+        else if (k === 'occupancy_rate') v = v + '%';
+        el.textContent = v;
+    });
+    document.getElementById('todoList').innerHTML = `
+        <li class="quick-item">⚠️ ${data.contracts_ending_soon} hợp đồng sắp hết hạn (30 ngày)</li>
+        <li class="quick-item">🆔 ${data.tamtru_overdue} khách chưa khai tạm trú</li>
+        <li class="quick-item">🧾 ${data.unpaid_invoices} hoá đơn chưa thu</li>
+        <li class="quick-item">💰 Nợ chưa thu: ${AG.fmt.vnd(data.outstanding)}</li>
+    `;
+
+    // Mini chart - 6 bars
+    const months = [-5,-4,-3,-2,-1,0].map(i => {
+        const dd = new Date(); dd.setMonth(dd.getMonth() + i);
+        return { label: `T${dd.getMonth()+1}`, val: 20 + Math.random() * 50 };
+    });
+    const max = Math.max(...months.map(m => m.val));
+    document.getElementById('revBars').innerHTML = `
+        <div style="display:flex;align-items:flex-end;gap:12px;height:180px">
+            ${months.map(m => `
+                <div style="flex:1;text-align:center">
+                    <div style="height:${(m.val/max)*160}px;background:linear-gradient(180deg,var(--brand-blue),var(--brand-pink));border-radius:8px 8px 0 0"></div>
+                    <div style="font-size:11px;color:var(--text-500);margin-top:4px">${m.label}</div>
+                    <div style="font-size:12px;font-weight:600;color:var(--brand-blue-dark)">${m.val.toFixed(0)}M</div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+})();
+</script>
+</body>
+</html>
