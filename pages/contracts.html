@@ -42,15 +42,15 @@ async function load(tab = 'active', q = '') {
     document.getElementById('tbody').innerHTML = rows.length ? rows.map(c => {
         const pill = c.status === 'active' ? 'pill--green' : c.status === 'ending_soon' ? 'pill--amber' : 'pill--grey';
         return `<tr>
-            <td class="cell-strong">${c.room?.building?.name || ''}/${c.room?.code || ''}</td>
-            <td>${c.tenant?.name || ''} <span class="cell-muted">(${c.tenant?.phone || ''})</span></td>
-            <td class="cell-muted" style="font-family:monospace;font-size:12px">${c.code}</td>
+            <td class="cell-strong">${AG.esc(c.room?.building?.name || '')}/${AG.esc(c.room?.code || '')}</td>
+            <td>${AG.esc(c.tenant?.name || '')} <span class="cell-muted">(${AG.esc(c.tenant?.phone || '')})</span></td>
+            <td class="cell-muted" style="font-family:monospace;font-size:12px">${AG.esc(c.code)}</td>
             <td>${AG.fmt.date(c.start_date)}</td>
             <td>${AG.fmt.date(c.end_date)}</td>
             <td><span class="pill ${pill}">${ {'active':'Đang HL','ending_soon':'Sắp hết','ended':'Đã KT'}[c.status] || c.status }</span></td>
             <td><div class="row-act">
-                <button title="Xuất Word" onclick="exportC(${c.id})">📄</button>
-                ${c.status === 'active' ? `<button class="danger" onclick="terminate(${c.id})" title="Kết thúc">⏹</button>` : ''}
+                <button title="Xuất Word" onclick="exportC('${AG.esc(c.id)}')">📄</button>
+                ${c.status === 'active' ? `<button class="danger" onclick="terminate('${AG.esc(c.id)}')" title="Kết thúc">⏹</button>` : ''}
             </div></td>
         </tr>`;
     }).join('') : `<tr><td colspan="7"><div class="empty-state">
@@ -58,11 +58,16 @@ async function load(tab = 'active', q = '') {
         <div class="empty-state__title">Chưa có hợp đồng ${ {'active':'đang hiệu lực','ending_soon':'sắp hết hạn','ended':'đã kết thúc'}[tab] }</div>
     </div></td></tr>`;
 }
-async function exportC(id) { const { data } = await AG.api(`/contracts/${id}/export`, { method: 'POST' }); AG.toast('Đã tạo file Word (demo)', 'success'); }
+async function exportC(id) {
+    await AG.api(`/contracts/${encodeURIComponent(id)}/export`, { method: 'POST' });
+    AG.toast('Đã tạo file Word (demo)', 'success');
+}
 async function terminate(id) {
     if (!await AG.confirmAsync('Kết thúc hợp đồng?')) return;
-    await AG.api(`/contracts/${id}/terminate`, { method: 'POST' });
-    AG.toast('Đã kết thúc', 'success'); load(currentTab);
+    try {
+        await AG.api(`/contracts/${encodeURIComponent(id)}/terminate`, { method: 'POST' });
+        AG.toast('Đã kết thúc', 'success'); load(currentTab);
+    } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
 }
 document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => load(t.dataset.tab)));
 document.getElementById('searchInput').addEventListener('input', e => {

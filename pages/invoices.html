@@ -80,17 +80,17 @@ async function load() {
             overdue:['Quá hạn','pill--red'], cancelled:['Đã huỷ','pill--grey']};
         const [sl, cl] = sm[i.status] || ['—','pill--grey'];
         return `<tr>
-            <td class="cell-strong" style="font-family:monospace;font-size:12px">${i.code}</td>
-            <td>${i.room?.code || '—'}</td>
-            <td>${i.tenant?.name || '—'}</td>
+            <td class="cell-strong" style="font-family:monospace;font-size:12px">${AG.esc(i.code)}</td>
+            <td>${AG.esc(i.room?.code || '—')}</td>
+            <td>${AG.esc(i.tenant?.name || '—')}</td>
             <td>${AG.fmt.vnd(i.subtotal_rent)}</td>
             <td>${AG.fmt.vnd(Number(i.subtotal_elec) + Number(i.subtotal_water))}</td>
             <td>${AG.fmt.vnd(Number(i.subtotal_service) + Number(i.subtotal_other))}</td>
             <td class="cell-strong">${AG.fmt.vnd(i.total)}</td>
             <td><span class="pill ${cl}">${sl}</span></td>
             <td><div class="row-act">
-                <button onclick="recordPay('${i.id}', ${i.total - i.paid})" title="Ghi thu">💰</button>
-                <button onclick="sendInvoice('${i.id}')" title="Gửi">📤</button>
+                <button onclick="recordPay('${AG.esc(i.id)}', ${Number(i.total) - Number(i.paid)})" title="Ghi thu">💰</button>
+                <button onclick="sendInvoice('${AG.esc(i.id)}')" title="Gửi">📤</button>
             </div></td>
         </tr>`;
     }).join('');
@@ -100,14 +100,18 @@ async function generateInvoices() {
     const { data: bldData } = await AG.api('/buildings');
     const buildings = bldData.data || bldData;
     if (!await AG.confirmAsync(`Tạo hoá đơn tháng ${currentMonth}/${currentYear} cho tất cả toà?`)) return;
+    let created = 0, missing = 0;
     for (const b of buildings) {
-        await AG.api('/invoices/generate', { method: 'POST', body: { building_id: b.id, month: currentMonth, year: currentYear } });
+        const { data: r } = await AG.api('/invoices/generate', { method: 'POST', body: { building_id: b.id, month: currentMonth, year: currentYear } });
+        created += r.created_count; missing += r.missing_readings || 0;
     }
-    AG.toast('Đã tạo hoá đơn', 'success'); load();
+    AG.toast(`Đã tạo ${created} hoá đơn` + (missing ? ` · ${missing} phòng chưa ghi điện nước (tiền điện = 0)` : ''), missing ? '' : 'success');
+    load();
 }
 async function recordPay(id, due) {
     const amount = prompt('Số tiền đã thu:', due);
     if (!amount) return;
+    if (!(parseInt(amount) > 0)) return AG.toast('Số tiền không hợp lệ', 'error');
     await AG.api(`/invoices/${id}/payments`, { method: 'POST', body: { amount: parseInt(amount), method: 'cash' } });
     AG.toast('Đã ghi nhận', 'success'); load();
 }

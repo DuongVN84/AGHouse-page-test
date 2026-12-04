@@ -8,51 +8,57 @@
     <div><h1>Sự cố &amp; Báo hỏng</h1>
     <div class="sub">Theo dõi báo hỏng từ khách, phân công kỹ thuật, ghi chi phí sửa.</div></div>
     <div class="page-head__actions">
-        <button class="btn btn--primary" onclick="AG.openModal('issueModal')">+ Tạo sự cố</button>
+        <button class="btn btn--primary" id="newIssueBtn">+ Tạo sự cố</button>
     </div>
 </div>
 <div class="table-wrap">
     <div class="table-toolbar">
         <div class="tabs">
-            <button class="tab is-on">Tất cả</button>
-            <button class="tab">Mới</button>
-            <button class="tab">Đang xử lý</button>
-            <button class="tab">Hoàn tất</button>
+            <button class="tab is-on" data-status="all">Tất cả <span class="tab__count" id="cnt-all">0</span></button>
+            <button class="tab" data-status="new">Mới <span class="tab__count" id="cnt-new">0</span></button>
+            <button class="tab" data-status="in_progress">Đang xử lý <span class="tab__count" id="cnt-in_progress">0</span></button>
+            <button class="tab" data-status="done">Hoàn tất <span class="tab__count" id="cnt-done">0</span></button>
         </div>
     </div>
     <table class="data">
         <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Toà/Phòng</th><th>Ưu tiên</th>
-            <th>Người xử lý</th><th>CP sửa</th><th>Trạng thái</th></tr></thead>
-        <tbody><tr><td colspan="7"><div class="empty-state">
-            <div style="font-size:48px">🔧</div>
-            <div class="empty-state__title">Chưa có sự cố nào</div>
-            <div>Mỗi lần có hỏng hóc, tạo sự cố để theo dõi và ghi chi phí.</div>
-        </div></td></tr></tbody>
+            <th>Người xử lý</th><th>CP sửa</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="8" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
     </table>
 </div>
 
 <div class="modal" id="issueModal">
     <div class="modal__dialog">
         <div class="modal__head">
-            <h3>Tạo sự cố mới</h3>
-            <button class="modal__close" onclick="AG.closeModal('issueModal')">×</button>
+            <h3 id="issueModalTitle">Tạo sự cố mới</h3>
+            <button class="modal__close" type="button" onclick="AG.closeModal('issueModal')">×</button>
         </div>
-        <form onsubmit="event.preventDefault();AG.toast('Đã tạo sự cố (demo)','success');AG.closeModal('issueModal');">
+        <form id="issueForm">
+            <input type="hidden" name="issue_id"/>
             <div class="form-grid form-grid--2">
-                <div class="field"><label class="field__label">Toà nhà</label><select class="field__select"><option>441 DBP</option><option>158 XVNT</option></select></div>
-                <div class="field"><label class="field__label">Phòng</label><select class="field__select"><option>—</option></select></div>
-                <div class="field" style="grid-column: span 2"><label class="field__label">Tiêu đề</label><input class="field__input" placeholder="VD: Hỏng máy lạnh phòng 101..."/></div>
-                <div class="field" style="grid-column: span 2"><label class="field__label">Mô tả</label><textarea class="field__textarea" rows="3"></textarea></div>
+                <div class="field"><label class="field__label">Toà nhà</label><select name="building_id" id="bldSel" class="field__select"></select></div>
+                <div class="field"><label class="field__label">Phòng</label><select name="room_id" id="roomSel" class="field__select"><option value="">—</option></select></div>
+                <div class="field" style="grid-column: span 2"><label class="field__label">Tiêu đề <span class="req">*</span></label><input name="title" required class="field__input" placeholder="VD: Hỏng máy lạnh phòng 101..."/></div>
+                <div class="field" style="grid-column: span 2"><label class="field__label">Mô tả</label><textarea name="description" class="field__textarea" rows="3"></textarea></div>
                 <div class="field"><label class="field__label">Ưu tiên</label>
-                    <select class="field__select">
+                    <select name="priority" class="field__select">
                         <option value="low">Thấp</option><option value="medium" selected>Trung bình</option>
                         <option value="high">Cao</option><option value="urgent">Khẩn cấp</option>
+                    </select>
+                </div>
+                <div class="field"><label class="field__label">Người xử lý</label><input name="assignee" class="field__input" placeholder="Tên kỹ thuật"/></div>
+                <div class="field"><label class="field__label">Chi phí sửa</label>
+                    <div class="field__suffix" data-suffix="₫"><input type="number" min="0" name="cost" class="field__input" value="0"/></div>
+                </div>
+                <div class="field" id="statusField" style="display:none"><label class="field__label">Trạng thái</label>
+                    <select name="status" class="field__select">
+                        <option value="new">Mới</option><option value="in_progress">Đang xử lý</option><option value="done">Hoàn tất</option>
                     </select>
                 </div>
             </div>
             <div class="form-actions">
                 <button type="button" class="btn btn--ghost" onclick="AG.closeModal('issueModal')">Huỷ</button>
-                <button type="submit" class="btn btn--primary">Tạo</button>
+                <button type="submit" class="btn btn--primary">Lưu</button>
             </div>
         </form>
     </div>
@@ -61,4 +67,93 @@
 <script src="../assets/mock-db.js"></script>
 <script src="../assets/aghouse.js"></script>
 <script src="../assets/layout.js"></script>
+<script>
+const PRIORITY = { low:['Thấp','pill--grey'], medium:['Trung bình','pill--blue'], high:['Cao','pill--amber'], urgent:['Khẩn cấp','pill--red'] };
+const STATUS = { new:['Mới','pill--pink'], in_progress:['Đang xử lý','pill--amber'], done:['Hoàn tất','pill--green'] };
+let currentStatus = 'all', issues = [], rooms = [];
+
+async function load(status = currentStatus) {
+    currentStatus = status;
+    document.querySelectorAll('.tab[data-status]').forEach(t => t.classList.toggle('is-on', t.dataset.status === status));
+    const { data } = await AG.api('/issues?status=' + status);
+    issues = data.data;
+    Object.entries(data.counts).forEach(([k, v]) => { const el = document.getElementById('cnt-' + k); if (el) el.textContent = v; });
+    document.getElementById('tbody').innerHTML = issues.length ? issues.map(i => {
+        const [pl, pc] = PRIORITY[i.priority] || ['—', 'pill--grey'];
+        const [sl, sc] = STATUS[i.status] || ['—', 'pill--grey'];
+        return `<tr>
+            <td class="cell-muted" style="font-family:monospace;font-size:12px">${AG.esc(i.code)}</td>
+            <td class="cell-strong">${AG.esc(i.title)}</td>
+            <td>${AG.esc(i.building?.name || '—')}${i.room ? ' / ' + AG.esc(i.room.code) : ''}</td>
+            <td><span class="pill ${pc}">${pl}</span></td>
+            <td>${AG.esc(i.assignee || '—')}</td>
+            <td>${AG.fmt.vnd(i.cost)}</td>
+            <td><span class="pill ${sc}">${sl}</span></td>
+            <td><div class="row-act">
+                ${i.status === 'new' ? `<button title="Bắt đầu xử lý" onclick="setStatus('${AG.esc(i.id)}','in_progress')">▶</button>` : ''}
+                ${i.status !== 'done' ? `<button title="Hoàn tất" onclick="setStatus('${AG.esc(i.id)}','done')">✓</button>` : ''}
+                <button title="Sửa" onclick="openEdit('${AG.esc(i.id)}')">✎</button>
+            </div></td>
+        </tr>`;
+    }).join('') : `<tr><td colspan="8"><div class="empty-state">
+        <div style="font-size:48px">🔧</div>
+        <div class="empty-state__title">Chưa có sự cố nào</div>
+        <div>Mỗi lần có hỏng hóc, tạo sự cố để theo dõi và ghi chi phí.</div>
+    </div></td></tr>`;
+}
+
+async function loadBuildings() {
+    const [{ data: b }, { data: r }] = await Promise.all([AG.api('/buildings'), AG.api('/rooms')]);
+    rooms = r.data || r;
+    document.getElementById('bldSel').innerHTML = (b.data || b)
+        .map(x => `<option value="${AG.esc(x.id)}">${AG.esc(x.name)}</option>`).join('');
+    fillRooms();
+}
+function fillRooms(selected = '') {
+    const bid = document.getElementById('bldSel').value;
+    document.getElementById('roomSel').innerHTML = '<option value="">— Khu vực chung —</option>' + rooms
+        .filter(r => String(r.building_id) === String(bid))
+        .map(r => `<option value="${AG.esc(r.id)}" ${String(r.id) === String(selected) ? 'selected' : ''}>${AG.esc(r.code)}</option>`).join('');
+}
+document.getElementById('bldSel').addEventListener('change', () => fillRooms());
+
+function openNew() {
+    const f = document.getElementById('issueForm');
+    f.reset(); f.elements.issue_id.value = '';
+    document.getElementById('issueModalTitle').textContent = 'Tạo sự cố mới';
+    document.getElementById('statusField').style.display = 'none';
+    fillRooms();
+    AG.openModal('issueModal');
+}
+function openEdit(id) {
+    const i = issues.find(x => String(x.id) === String(id)); if (!i) return;
+    const el = document.getElementById('issueForm').elements;
+    el.issue_id.value = i.id;
+    el.building_id.value = i.building_id || '';
+    fillRooms(i.room_id);
+    ['title', 'description', 'priority', 'assignee', 'cost', 'status'].forEach(k => el[k].value = i[k] ?? '');
+    document.getElementById('issueModalTitle').textContent = 'Sửa sự cố ' + i.code;
+    document.getElementById('statusField').style.display = '';
+    AG.openModal('issueModal');
+}
+async function setStatus(id, status) {
+    await AG.api('/issues/' + encodeURIComponent(id), { method: 'PATCH', body: { status } });
+    AG.toast('Đã cập nhật', 'success'); load();
+}
+document.getElementById('newIssueBtn').addEventListener('click', openNew);
+document.getElementById('issueForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    const id = body.issue_id; delete body.issue_id;
+    if (!id) delete body.status;
+    try {
+        if (id) await AG.api('/issues/' + encodeURIComponent(id), { method: 'PATCH', body });
+        else await AG.api('/issues', { method: 'POST', body });
+        AG.toast(id ? 'Đã lưu sự cố' : 'Đã tạo sự cố', 'success');
+        AG.closeModal('issueModal'); load();
+    } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
+});
+document.querySelectorAll('.tab[data-status]').forEach(t => t.addEventListener('click', () => load(t.dataset.status)));
+loadBuildings(); load('all');
+</script>
 </body></html>

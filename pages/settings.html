@@ -7,23 +7,30 @@
 <div class="page-head"><div><h1>Cài đặt hệ thống</h1>
 <div class="sub">Cấu hình chung · Ngân hàng · Hoá đơn · Bảo mật</div></div></div>
 
+<form id="settingsForm">
 <div class="form-section">
     <h3 class="form-section__title">🏦 Liên kết ngân hàng (chưa liên kết)</h3>
     <p class="form-section__sub">Liên kết để khách chuyển khoản qua mã QR và tiền tự gạch vào hoá đơn.</p>
-    <button class="btn btn--primary">Liên kết tài khoản ngân hàng</button>
+    <button type="button" class="btn btn--primary" onclick="AG.toast('Liên kết ngân hàng cần backend thật — chưa hỗ trợ trên bản demo')">Liên kết tài khoản ngân hàng</button>
 </div>
 
 <div class="form-section">
     <h3 class="form-section__title">⚡ Giá điện nước mặc định</h3>
+    <p class="form-section__sub">Dùng khi tạo hoá đơn hàng loạt (trang Hoá đơn).</p>
     <div class="form-grid form-grid--3">
         <div class="field"><label class="field__label">Giá điện</label>
-            <div class="field__suffix" data-suffix="₫/kWh"><input type="number" class="field__input" value="3500"/></div>
+            <div class="field__suffix" data-suffix="₫/kWh"><input type="number" min="0" name="default_elec_price" class="field__input"/></div>
         </div>
         <div class="field"><label class="field__label">Cách tính nước</label>
-            <select class="field__select"><option>Theo đầu người</option><option>Theo đồng hồ</option></select>
+            <select name="water_mode" id="waterMode" class="field__select">
+                <option value="per_person">Theo đầu người</option><option value="meter">Theo đồng hồ</option>
+            </select>
         </div>
-        <div class="field"><label class="field__label">Giá nước</label>
-            <div class="field__suffix" data-suffix="₫/người"><input type="number" class="field__input" value="100000"/></div>
+        <div class="field" id="waterPerson"><label class="field__label">Giá nước</label>
+            <div class="field__suffix" data-suffix="₫/người"><input type="number" min="0" name="default_water_price_person" class="field__input"/></div>
+        </div>
+        <div class="field" id="waterMeter" style="display:none"><label class="field__label">Giá nước</label>
+            <div class="field__suffix" data-suffix="₫/m³"><input type="number" min="0" name="default_water_price_m3" class="field__input"/></div>
         </div>
     </div>
 </div>
@@ -32,11 +39,11 @@
     <h3 class="form-section__title">🧾 Hoá đơn</h3>
     <div class="form-grid form-grid--3">
         <div class="field"><label class="field__label">Ngày hạn mặc định</label>
-            <select class="field__select"><option>Ngày 5 hàng tháng</option><option>Ngày 10</option></select>
+            <select name="invoice_due_day" class="field__select"><option value="5">Ngày 5 hàng tháng</option><option value="10">Ngày 10</option></select>
         </div>
-        <div class="field"><label class="field__label">Nhắc nợ sau</label><input class="field__input" value="7, 14, 30 ngày"/></div>
+        <div class="field"><label class="field__label">Nhắc nợ sau (ngày)</label><input name="reminder_days" class="field__input" placeholder="7, 14, 30"/></div>
         <div class="field"><label class="field__label">Phạt quá hạn</label>
-            <div class="field__suffix" data-suffix="%/tháng"><input type="number" class="field__input" value="0"/></div>
+            <div class="field__suffix" data-suffix="%/tháng"><input type="number" min="0" step="0.1" name="late_fee_pct" class="field__input"/></div>
         </div>
     </div>
 </div>
@@ -45,25 +52,52 @@
     <h3 class="form-section__title">🔐 Bảo mật</h3>
     <div class="form-grid form-grid--2">
         <div class="field"><label class="field__label">Bật 2FA bắt buộc với Admin</label>
-            <span class="toggle" onclick="this.classList.toggle('is-on')"></span>
+            <span class="toggle" id="twofaToggle" onclick="this.classList.toggle('is-on')"></span>
         </div>
         <div class="field"><label class="field__label">Session timeout</label>
-            <select class="field__select"><option>30 phút</option><option>1 giờ</option><option>4 giờ</option></select>
+            <select name="session_timeout_min" class="field__select"><option value="30">30 phút</option><option value="60">1 giờ</option><option value="240">4 giờ</option></select>
         </div>
     </div>
 </div>
 
+<div class="form-actions">
+    <button type="submit" class="btn btn--primary">Lưu cài đặt</button>
+</div>
+</form>
+
 <div class="form-section">
     <h3 class="form-section__title">🧹 Dữ liệu demo</h3>
-    <p class="form-section__sub">Trên môi trường demo tĩnh này, data được lưu ở localStorage trình duyệt. Có thể reset về mặc định.</p>
+    <p class="form-section__sub">Trên môi trường demo tĩnh này, data được lưu ở localStorage trình duyệt. Có thể reset về mặc định (sẽ đăng xuất).</p>
     <button class="btn btn--ghost" onclick="if(confirm('Reset toàn bộ data về mặc định?')){MockDB.reset();location.reload()}">🔄 Reset dữ liệu demo</button>
-</div>
-
-<div class="form-actions">
-    <button class="btn btn--primary" onclick="AG.toast('Đã lưu cài đặt (demo)','success')">Lưu cài đặt</button>
 </div>
 
 <script src="../assets/mock-db.js"></script>
 <script src="../assets/aghouse.js"></script>
 <script src="../assets/layout.js"></script>
+<script>
+const form = document.getElementById('settingsForm');
+const NUMERIC = ['default_elec_price', 'default_water_price_person', 'default_water_price_m3', 'invoice_due_day', 'late_fee_pct', 'session_timeout_min'];
+function syncWaterMode() {
+    const meter = document.getElementById('waterMode').value === 'meter';
+    document.getElementById('waterPerson').style.display = meter ? 'none' : '';
+    document.getElementById('waterMeter').style.display = meter ? '' : 'none';
+}
+(async () => {
+    const { data } = await AG.api('/settings');
+    Array.from(form.elements).forEach(el => {
+        if (el.name && data[el.name] !== undefined && data[el.name] !== null) el.value = data[el.name];
+    });
+    document.getElementById('twofaToggle').classList.toggle('is-on', !!data.require_2fa_admin);
+    syncWaterMode();
+})();
+document.getElementById('waterMode').addEventListener('change', syncWaterMode);
+form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(form));
+    NUMERIC.forEach(k => { if (k in body) body[k] = Number(body[k]) || 0; });
+    body.require_2fa_admin = document.getElementById('twofaToggle').classList.contains('is-on');
+    await AG.api('/settings', { method: 'PUT', body });
+    AG.toast('Đã lưu cài đặt', 'success');
+});
+</script>
 </body></html>

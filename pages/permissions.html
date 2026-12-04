@@ -69,14 +69,14 @@ async function loadAll() {
     roles = r.data; perms = p.data;
     renderUsers(u.data.data || u.data);
     renderRoles(); renderMatrix();
-    document.getElementById('roleSel').innerHTML = roles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    document.getElementById('roleSel').innerHTML = roles.map(r => `<option value="${AG.esc(r.id)}">${AG.esc(r.name)}</option>`).join('');
 }
 function renderUsers(users) {
     document.getElementById('usersBody').innerHTML = users.map(u => `
         <tr>
-            <td class="cell-strong">${u.name}</td>
-            <td class="cell-muted">${u.email}</td>
-            <td><span class="pill pill--blue">${u.role?.name || '—'}</span></td>
+            <td class="cell-strong">${AG.esc(u.name)}</td>
+            <td class="cell-muted">${AG.esc(u.email)}</td>
+            <td><span class="pill pill--blue">${AG.esc(u.role?.name || '—')}</span></td>
             <td>${ {all:'Tất cả', region:'Khu vực', building:'Toà'}[u.role?.scope_type] || '—' }</td>
             <td>${u.is_active ? '<span class="pill pill--green">Hoạt động</span>' : '<span class="pill pill--grey">Ngừng</span>'}</td>
             <td>${AG.fmt.date(u.last_login_at)}</td>
@@ -89,9 +89,9 @@ function renderRoles() {
         <div class="card" style="margin-bottom:12px">
             <div style="display:flex;align-items:center;justify-content:space-between">
                 <div>
-                    <div style="font-weight:700;font-size:16px">${r.name}</div>
+                    <div style="font-weight:700;font-size:16px">${AG.esc(r.name)}</div>
                     <div class="cell-muted" style="font-size:13px;margin-top:4px">
-                        ${r.description || ''} · Phạm vi: <strong>${ {all:'Toàn hệ thống', region:'Khu vực', building:'Toà được gán'}[r.scope_type] }</strong>
+                        ${AG.esc(r.description || '')} · Phạm vi: <strong>${ {all:'Toàn hệ thống', region:'Khu vực', building:'Toà được gán'}[r.scope_type] }</strong>
                     </div>
                     <div style="margin-top:8px">
                         ${(r.permissions || []).slice(0, 8).map(p => `<span class="chip" style="background:var(--bg-app);color:var(--text-700);cursor:default">${p.module}:${p.action}</span>`).join('')}
@@ -122,9 +122,11 @@ document.querySelectorAll('[data-sect]').forEach(t => t.addEventListener('click'
 document.getElementById('userForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    await AG.api('/permissions/users', { method: 'POST', body: Object.fromEntries(fd) });
-    AG.toast('Đã tạo user', 'success');
-    AG.closeModal('userModal'); loadAll();
+    try {
+        await AG.api('/permissions/users', { method: 'POST', body: Object.fromEntries(fd) });
+        AG.toast('Đã tạo user', 'success');
+        AG.closeModal('userModal'); e.target.reset(); loadAll();
+    } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
 });
 loadAll();
 </script>

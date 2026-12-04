@@ -35,9 +35,9 @@ async function load(q = '') {
     document.getElementById('cntOccup').textContent = rows.filter(r => r.active_contract).length;
     document.getElementById('tbody').innerHTML = rows.length ? rows.map(t => `
         <tr>
-            <td class="cell-strong">${t.name}</td>
-            <td>${t.phone}</td>
-            <td>${t.active_contract?.room ? `${t.active_contract.room.building?.name || ''} / ${t.active_contract.room.code}` : '<span class="pill pill--grey">Chưa thuê</span>'}</td>
+            <td class="cell-strong">${AG.esc(t.name)}</td>
+            <td>${AG.esc(t.phone)}</td>
+            <td>${t.active_contract?.room ? `${AG.esc(t.active_contract.room.building?.name || '')} / ${AG.esc(t.active_contract.room.code)}` : '<span class="pill pill--grey">Chưa thuê</span>'}</td>
             <td>${AG.fmt.date(t.active_contract?.start_date)}</td>
             <td>${(t.vehicles||[]).length} xe</td>
             <td><div class="row-act"><button title="Xem">👁</button></div></td>

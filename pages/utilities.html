@@ -31,28 +31,43 @@ async function loadBuildings() {
     const { data } = await AG.api('/buildings');
     const rows = data.data || data;
     const sel = document.getElementById('buildingSel');
-    sel.innerHTML = rows.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+    sel.innerHTML = rows.map(b => `<option value="${AG.esc(b.id)}">${AG.esc(b.name)}</option>`).join('');
     if (rows.length) { currentBuilding = rows[0].id; loadRooms(); }
 }
+const NOW = new Date(), MONTH = NOW.getMonth() + 1, YEAR = NOW.getFullYear();
+const PREV = new Date(YEAR, MONTH - 2, 1);
 async function loadRooms() {
-    const { data } = await AG.api('/rooms?building_id=' + currentBuilding);
+    const bq = encodeURIComponent(currentBuilding);
+    const [{ data }, { data: cur }, { data: prev }] = await Promise.all([
+        AG.api('/rooms?building_id=' + bq),
+        AG.api(`/utilities/readings?building_id=${bq}&month=${MONTH}&year=${YEAR}`),
+        AG.api(`/utilities/readings?building_id=${bq}&month=${PREV.getMonth()+1}&year=${PREV.getFullYear()}`),
+    ]);
     const rooms = data.data || data;
-    document.getElementById('tbody').innerHTML = rooms.map(r => `
-        <tr data-room="${r.id}">
-            <td class="cell-strong">${r.code}</td>
-            <td>${r.active_contract?.tenant?.name || '<span class="cell-muted">Trống</span>'}</td>
-            <td><input type="number" name="elec_start" class="field__input" style="width:100px"/></td>
-            <td><input type="number" name="elec_end" class="field__input" style="width:100px"/></td>
+    const find = (list, id) => list.find(x => String(x.room_id) === String(id));
+    const v = (x) => (x === null || x === undefined || x === '') ? '' : AG.esc(x);
+    document.getElementById('tbody').innerHTML = rooms.map(r => {
+        const c = find(cur, r.id), p = find(prev, r.id);
+        // Chỉ số đầu tháng này mặc định = chỉ số cuối tháng trước
+        const es = c ? c.elec_start : p?.elec_end;
+        const ws = c ? c.water_start : p?.water_end;
+        return `
+        <tr data-room="${AG.esc(r.id)}">
+            <td class="cell-strong">${AG.esc(r.code)}</td>
+            <td>${r.active_contract?.tenant?.name ? AG.esc(r.active_contract.tenant.name) : '<span class="cell-muted">Trống</span>'}</td>
+            <td><input type="number" name="elec_start" class="field__input" style="width:100px" value="${v(es)}"/></td>
+            <td><input type="number" name="elec_end" class="field__input" style="width:100px" value="${v(c?.elec_end)}"/></td>
             <td class="used-elec cell-muted">—</td>
-            <td><input type="number" name="water_start" class="field__input" style="width:100px"/></td>
-            <td><input type="number" name="water_end" class="field__input" style="width:100px"/></td>
-            <td><input type="number" name="num_persons" class="field__input" style="width:80px" value="${r.active_contract?.num_tenants || 1}"/></td>
-        </tr>
-    `).join('');
+            <td><input type="number" name="water_start" class="field__input" style="width:100px" value="${v(ws)}"/></td>
+            <td><input type="number" name="water_end" class="field__input" style="width:100px" value="${v(c?.water_end)}"/></td>
+            <td><input type="number" name="num_persons" class="field__input" style="width:80px" value="${v(c?.num_persons || r.active_contract?.num_tenants || 1)}"/></td>
+        </tr>`;
+    }).join('');
+    document.querySelectorAll('[data-room]').forEach(tr => recalc(tr));
     document.querySelectorAll('[data-room] input').forEach(inp => inp.addEventListener('input', recalcRow));
 }
-function recalcRow(e) {
-    const tr = e.target.closest('[data-room]');
+function recalcRow(e) { recalc(e.target.closest('[data-room]')); }
+function recalc(tr) {
     const s = parseFloat(tr.querySelector('[name=elec_start]').value) || 0;
     const ee = parseFloat(tr.querySelector('[name=elec_end]').value) || 0;
     tr.querySelector('.used-elec').textContent = ee > s ? (ee - s) + ' kWh' : '—';
@@ -63,22 +78,26 @@ document.getElementById('buildingSel').addEventListener('change', e => {
 document.getElementById('saveBtn').addEventListener('click', async () => {
     const readings = [];
     document.querySelectorAll('[data-room]').forEach(tr => {
-        const es = tr.querySelector('[name=elec_start]').value;
-        const ee = tr.querySelector('[name=elec_end]').value;
-        if (es === '' && ee === '') return;
+        const val = (n) => tr.querySelector(`[name=${n}]`).value;
+        const es = val('elec_start'), ee = val('elec_end');
+        const ws = val('water_start'), we = val('water_end');
+        if (ee === '' && we === '') return; // chưa ghi chỉ số cuối → bỏ qua
         readings.push({
-            room_id: parseInt(tr.dataset.room),
+            room_id: tr.dataset.room,
             elec_start: parseFloat(es) || 0,
             elec_end: parseFloat(ee) || 0,
-            num_persons: parseInt(tr.querySelector('[name=num_persons]').value) || null,
+            water_start: parseFloat(ws) || 0,
+            water_end: parseFloat(we) || 0,
+            num_persons: parseInt(val('num_persons')) || null,
         });
     });
-    if (!readings.length) return AG.toast('Chưa có chỉ số nào để lưu', 'error');
-    await AG.api('/utilities/readings', { method: 'POST',
-        body: { month: new Date().getMonth()+1, year: new Date().getFullYear(), readings } });
+    if (!readings.length) return AG.toast('Chưa có chỉ số cuối nào để lưu', 'error');
+    const bad = readings.filter(r => r.elec_end < r.elec_start || r.water_end < r.water_start);
+    if (bad.length) return AG.toast(`${bad.length} phòng có chỉ số cuối nhỏ hơn chỉ số đầu`, 'error');
+    await AG.api('/utilities/readings', { method: 'POST', body: { month: MONTH, year: YEAR, readings } });
     AG.toast(`Đã lưu ${readings.length} chỉ số`, 'success');
 });
-document.getElementById('pageTitle').textContent = `Ghi điện nước tháng ${new Date().getMonth()+1}/${new Date().getFullYear()}`;
+document.getElementById('pageTitle').textContent = `Ghi điện nước tháng ${MONTH}/${YEAR}`;
 loadBuildings();
 </script>
 </body></html>

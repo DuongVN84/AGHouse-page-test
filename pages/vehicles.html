@@ -11,7 +11,7 @@
 <div class="table-wrap">
     <div class="table-toolbar">
         <div class="tabs"><button class="tab is-on">Đang gửi <span class="tab__count" id="cntActive">0</span></button></div>
-        <div class="search-mini"><input type="text" placeholder="Biển số, tên khách"/></div>
+        <div class="search-mini"><input type="text" id="searchInput" placeholder="Biển số, tên khách"/></div>
     </div>
     <table class="data">
         <thead><tr><th>Biển số</th><th>Loại</th><th>Hiệu/Màu</th>
@@ -23,26 +23,25 @@
 <script src="../assets/aghouse.js"></script>
 <script src="../assets/layout.js"></script>
 <script>
-async function load() {
-    const { data } = await AG.api('/tenants');
-    const tenants = data.data || data;
-    const vehicles = [];
-    tenants.forEach(t => (t.vehicles || []).forEach(v =>
-        vehicles.push({ ...v, tenant: t, room: t.active_contract?.room })
-    ));
+async function load(q = '') {
+    const { data } = await AG.api('/vehicles' + (q ? '?search=' + encodeURIComponent(q) : ''));
+    const vehicles = data.data || data;
     document.getElementById('cntActive').textContent = vehicles.length;
     document.getElementById('tbody').innerHTML = vehicles.length ? vehicles.map(v => `
         <tr>
-            <td class="cell-strong" style="font-family:monospace">${v.plate_number}</td>
+            <td class="cell-strong" style="font-family:monospace">${AG.esc(v.plate_number)}</td>
             <td>${ {motorbike:'Xe máy',car:'Ô tô',bicycle:'Xe đạp',electric:'Xe điện'}[v.vehicle_type] || '—' }</td>
-            <td>${v.brand || '—'} ${v.color ? ('/ '+v.color) : ''}</td>
-            <td>${v.tenant?.name || '—'}</td>
-            <td>${v.room?.code || '—'}</td>
+            <td>${AG.esc(v.brand || '—')} ${v.color ? ('/ ' + AG.esc(v.color)) : ''}</td>
+            <td>${AG.esc(v.tenant?.name || '—')}</td>
+            <td>${v.room ? AG.esc((v.room.building?.name ? v.room.building.name + ' / ' : '') + v.room.code) : '—'}</td>
             <td class="cell-strong">${AG.fmt.vnd(v.monthly_fee)}</td>
         </tr>
     `).join('') : `<tr><td colspan="6"><div class="empty-state">
-        <div style="font-size:48px">🚗</div><div class="empty-state__title">Chưa có phương tiện</div></div></td></tr>`;
+        <div style="font-size:48px">🚗</div><div class="empty-state__title">${q ? 'Không tìm thấy phương tiện' : 'Chưa có phương tiện'}</div></div></td></tr>`;
 }
+document.getElementById('searchInput').addEventListener('input', e => {
+    clearTimeout(window._t); window._t = setTimeout(() => load(e.target.value.trim()), 400);
+});
 load();
 </script>
 </body></html>

@@ -151,6 +151,8 @@
       const elec = 150000 + Math.floor(Math.random() * 200000);
       const water = 100000;
       const total = rent + elec + water + vehFee;
+      const r = Math.random();
+      const status = r < 0.4 ? 'paid' : r < 0.7 ? 'sent' : 'draft';
       invoices.push({
         id: uid('inv'),
         code: 'INV' + now.getFullYear() + String(now.getMonth()+1).padStart(2,'0') + '-' + Math.random().toString(36).slice(2,6).toUpperCase(),
@@ -168,8 +170,8 @@
         subtotal_other: 0,
         discount: 0,
         total,
-        paid: Math.random() < 0.4 ? total : 0,
-        status: Math.random() < 0.4 ? 'paid' : (Math.random() < 0.5 ? 'sent' : 'draft'),
+        paid: status === 'paid' ? total : 0,
+        status,
         due_date: new Date(now.getFullYear(), now.getMonth(), 5).toISOString().slice(0,10),
       });
     });
@@ -179,12 +181,19 @@
     write('settings', {
       brand_name: 'AG^House.vn',
       default_elec_price: 3500,
-      default_water_price_person: 100000,
+      water_mode: 'per_person',          // 'per_person' | 'meter'
+      default_water_price_person: 100000, // ₫/người/tháng
+      default_water_price_m3: 18000,      // ₫/m³ khi tính theo đồng hồ
+      invoice_due_day: 5,
+      reminder_days: '7, 14, 30',
+      late_fee_pct: 0,
+      require_2fa_admin: false,
+      session_timeout_min: 30,
       bank_linked: false,
     });
 
-    // Session mặc định = admin
-    write('current_user_id', 1);
+    // Chưa đăng nhập — lần đầu mở sẽ vào trang login
+    write('current_user_id', null);
 
     write('_seeded', true);
     console.log('[AG^House] MockDB seeded:', { buildings: buildings.length, rooms: rooms.length, tenants: tenants.length, contracts: contracts.length, invoices: invoices.length });
@@ -210,12 +219,15 @@
   /* ---------- API fake — mimic REST response shape ---------- */
   function paginate(data, perPage = 50) { return { data: data, current_page: 1, per_page: perPage, total: data.length }; }
 
+  // null khi chưa đăng nhập (không fallback về user đầu tiên)
   function currentUser() {
-    const uid = read('current_user_id');
-    return all('users').find(u => u.id === uid) || all('users')[0];
+    const id = read('current_user_id');
+    if (id === null || id === undefined) return null;
+    return all('users').find(u => String(u.id) === String(id)) || null;
   }
   function currentRole() {
-    return all('roles').find(r => r.id === currentUser()?.role_id);
+    const u = currentUser(); if (!u) return null;
+    return all('roles').find(r => String(r.id) === String(u.role_id)) || null;
   }
   function can(mod, action = 'view') {
     const role = currentRole(); if (!role) return false;
@@ -250,7 +262,9 @@
     if (base === '/auth/login') {
       const u = all('users').find(x => x.email === body.email);
       if (!u) throw { error: { code: 'INVALID', message: 'Sai email hoặc mật khẩu' } };
+      if (u.is_active === false) throw { error: { code: 'INACTIVE', message: 'Tài khoản đã bị khoá' } };
       write('current_user_id', u.id);
+      update('users', u.id, { last_login_at: new Date().toISOString() });
       return { data: { user: u, token: 'mock_token_' + u.id } };
     }
     if (base === '/auth/me') return { data: currentUser() };
@@ -260,7 +274,8 @@
     if (base === '/dashboard/overview') {
       const rooms = all('rooms');
       const occupied = rooms.filter(r => r.status === 'occupied').length;
-      const invs = all('invoices');
+      const nowD = new Date();
+      const invs = all('invoices').filter(i => i.month == nowD.getMonth() + 1 && i.year == nowD.getFullYear());
       const total = invs.reduce((s,i) => s + Number(i.total), 0);
       const paid = invs.reduce((s,i) => s + Number(i.paid), 0);
       return { data: {
@@ -277,6 +292,23 @@
         tamtru_overdue: all('tamtru_records').filter(t => t.status === 'pending').length,
         total_tenants: all('tenants').length,
       }};
+    }
+    // Doanh thu N tháng gần nhất, tính từ hoá đơn thật
+    if (base === '/dashboard/revenue') {
+      const n = Number(params.get('months')) || 6;
+      const invs = all('invoices');
+      const out = [];
+      for (let i = n - 1; i >= 0; i--) {
+        const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+        const month = d.getMonth() + 1, year = d.getFullYear();
+        const list = invs.filter(x => x.month == month && x.year == year);
+        out.push({
+          month, year,
+          total: list.reduce((s, x) => s + Number(x.total || 0), 0),
+          paid: list.reduce((s, x) => s + Number(x.paid || 0), 0),
+        });
+      }
+      return { data: out };
     }
 
     // --- Buildings ---
@@ -302,8 +334,15 @@
       });
       return { data: b };
     }
-    if (base.match(/^\/buildings\/\d+$/) && m === 'DELETE') {
-      remove('buildings', base.split('/')[2]); return { data: { message: 'deleted' } };
+    if (base.match(/^\/buildings\/[\w-]+$/) && m === 'DELETE') {
+      const id = base.split('/')[2];
+      const rooms = all('rooms').filter(r => String(r.building_id) === String(id));
+      if (rooms.some(r => r.status === 'occupied'))
+        throw { error: { code: 'CONFLICT', message: 'Toà còn phòng đang có khách thuê, không thể xoá' } };
+      const roomIds = new Set(rooms.map(r => String(r.id)));
+      write('rooms', all('rooms').filter(r => !roomIds.has(String(r.id))));
+      remove('buildings', id);
+      return { data: { message: 'deleted' } };
     }
 
     // --- Rooms ---
@@ -339,8 +378,9 @@
     if (base === '/tenants' && m === 'POST') {
       const { contract, vehicles, ...tData } = body;
       const t = create('tenants', tData);
+      let c = null;
       if (contract?.room_id) {
-        const c = create('contracts', {
+        c = create('contracts', {
           code: 'HD' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + uid('').slice(-4).toUpperCase(),
           room_id: contract.room_id,
           tenant_id: t.id,
@@ -355,8 +395,10 @@
         });
         update('rooms', contract.room_id, { status: 'occupied', current_contract_id: c.id });
       }
-      (vehicles || []).forEach(v => create('vehicles', { ...v, tenant_id: t.id }));
-      if (body.declare_tamtru) create('tamtru_records', { tenant_id: t.id, status: 'pending' });
+      (vehicles || []).forEach(v => create('vehicles', {
+        ...v, tenant_id: t.id, contract_id: c?.id || null, active_from: c?.start_date || new Date().toISOString().slice(0,10),
+      }));
+      if (body.declare_tamtru) create('tamtru_records', { tenant_id: t.id, contract_id: c?.id || null, status: 'pending' });
       return { data: t };
     }
 
@@ -376,14 +418,19 @@
       if (s) cs = cs.filter(c => c.code.toLowerCase().includes(s) || c.tenant?.name.toLowerCase().includes(s));
       return { data: paginate(cs) };
     }
-    if (base.match(/^\/contracts\/\d+\/terminate$/)) {
+    if (base.match(/^\/contracts\/[\w-]+\/terminate$/)) {
       const id = base.split('/')[2];
       const c = get('contracts', id);
+      if (!c) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy hợp đồng' } };
       update('contracts', id, { status: 'ended', end_date: new Date().toISOString().slice(0,10) });
-      if (c) update('rooms', c.room_id, { status: 'vacant', current_contract_id: null });
+      update('rooms', c.room_id, { status: 'vacant', current_contract_id: null });
+      // Khách đã đăng ký tạm trú → chuyển sang "cần xoá tạm trú"
+      all('tamtru_records')
+        .filter(t => String(t.contract_id) === String(c.id) && t.status === 'done')
+        .forEach(t => update('tamtru_records', t.id, { status: 'remove' }));
       return { data: { message: 'ended' } };
     }
-    if (base.match(/^\/contracts\/\d+\/export$/)) {
+    if (base.match(/^\/contracts\/[\w-]+\/export$/)) {
       return { data: { file_path: 'contracts/mock.docx', file_url: '#mock-contract.docx' }};
     }
 
@@ -405,24 +452,42 @@
         const r = all('rooms').find(x => x.id === c.room_id);
         return r?.building_id == building_id && c.status === 'active';
       });
-      const created = [];
+      const st = read('settings') || {};
+      const elecPrice = Number(st.default_elec_price) || 0;
+      const dueDay = Number(st.invoice_due_day) || 5;
+      const readings = all('utility_readings').filter(x => x.month == month && x.year == year);
+      const created = [], missingReadings = [];
       contracts.forEach(c => {
-        const existing = all('invoices').find(i => i.contract_id === c.id && i.month == month && i.year == year);
+        const existing = all('invoices').find(i => String(i.contract_id) === String(c.id) && i.month == month && i.year == year);
         if (existing) return;
-        const total = Number(c.rent) + 200000 + 100000;
+        const rd = readings.find(x => String(x.room_id) === String(c.room_id));
+        if (!rd) missingReadings.push(c.room_id);
+        const elecUsed = rd ? Math.max(0, Number(rd.elec_end) - Number(rd.elec_start)) : 0;
+        const waterUsed = rd ? Math.max(0, Number(rd.water_end || 0) - Number(rd.water_start || 0)) : 0;
+        const persons = Number(rd?.num_persons) || Number(c.num_tenants) || 1;
+        const subElec = elecUsed * elecPrice;
+        const subWater = st.water_mode === 'meter'
+          ? waterUsed * (Number(st.default_water_price_m3) || 0)
+          : persons * (Number(st.default_water_price_person) || 0);
+        const subService = all('vehicles')
+          .filter(v => String(v.tenant_id) === String(c.tenant_id) && v.status !== 'inactive')
+          .reduce((s, v) => s + Number(v.monthly_fee || 0), 0);
+        const rent = Number(c.rent) || 0;
+        const total = rent + subElec + subWater + subService;
         const inv = create('invoices', {
           code: 'INV' + year + String(month).padStart(2,'0') + '-' + uid('').slice(-6).toUpperCase(),
           type: 'monthly', contract_id: c.id, room_id: c.room_id, tenant_id: c.tenant_id,
           building_id, month, year,
-          subtotal_rent: Number(c.rent), subtotal_elec: 200000, subtotal_water: 100000,
-          subtotal_service: 0, subtotal_other: 0, discount: 0, total, paid: 0,
-          status: 'draft', due_date: new Date(year, month-1, 5).toISOString().slice(0,10),
+          elec_used: elecUsed, water_used: waterUsed, num_persons: persons,
+          subtotal_rent: rent, subtotal_elec: subElec, subtotal_water: subWater,
+          subtotal_service: subService, subtotal_other: 0, discount: 0, total, paid: 0,
+          status: 'draft', due_date: new Date(year, month-1, dueDay).toISOString().slice(0,10),
         });
         created.push(inv);
       });
-      return { data: { created_count: created.length, invoices: created } };
+      return { data: { created_count: created.length, invoices: created, missing_readings: missingReadings.length } };
     }
-    if (base.match(/^\/invoices\/[\w_]+\/payments$/)) {
+    if (base.match(/^\/invoices\/[\w-]+\/payments$/)) {
       const id = base.split('/')[2];
       const inv = get('invoices', id);
       if (inv) {
@@ -431,15 +496,124 @@
       }
       return { data: { message: 'ok' } };
     }
-    if (base.match(/^\/invoices\/[\w_]+\/send$/)) {
+    if (base.match(/^\/invoices\/[\w-]+\/send$/)) {
       update('invoices', base.split('/')[2], { status: 'sent' });
       return { data: { message: 'sent' } };
     }
 
     // --- Utilities readings ---
+    if (base === '/utilities/readings' && m === 'GET') {
+      let rs = all('utility_readings');
+      if (params.get('month')) rs = rs.filter(r => r.month == params.get('month'));
+      if (params.get('year')) rs = rs.filter(r => r.year == params.get('year'));
+      if (params.get('building_id')) {
+        const ids = new Set(all('rooms').filter(r => String(r.building_id) === params.get('building_id')).map(r => String(r.id)));
+        rs = rs.filter(r => ids.has(String(r.room_id)));
+      }
+      return { data: rs };
+    }
     if (base === '/utilities/readings' && m === 'POST') {
-      body.readings?.forEach(r => create('utility_readings', { ...r, month: body.month, year: body.year }));
+      // Upsert theo (phòng, tháng, năm) — lưu lại không tạo bản ghi trùng
+      (body.readings || []).forEach(r => {
+        const ex = all('utility_readings').find(x =>
+          String(x.room_id) === String(r.room_id) && x.month == body.month && x.year == body.year);
+        if (ex) update('utility_readings', ex.id, r);
+        else create('utility_readings', { ...r, month: body.month, year: body.year });
+      });
       return { data: { saved: body.readings?.length || 0 } };
+    }
+
+    // --- Vehicles ---
+    if (base === '/vehicles' && m === 'GET') {
+      let vs = all('vehicles').map(v => {
+        const t = all('tenants').find(x => String(x.id) === String(v.tenant_id));
+        const c = all('contracts').find(x => String(x.tenant_id) === String(v.tenant_id) && x.status === 'active');
+        const r = c ? all('rooms').find(x => String(x.id) === String(c.room_id)) : null;
+        return { ...v, tenant: t || null, room: r ? { ...r, building: all('buildings').find(b => String(b.id) === String(r.building_id)) } : null };
+      });
+      const s = params.get('search')?.toLowerCase() || '';
+      if (s) vs = vs.filter(v => (v.plate_number || '').toLowerCase().includes(s) || (v.tenant?.name || '').toLowerCase().includes(s));
+      return { data: paginate(vs) };
+    }
+
+    // --- Issues (sự cố) ---
+    if (base === '/issues' && m === 'GET') {
+      let is = all('issues').map(i => {
+        const r = all('rooms').find(x => String(x.id) === String(i.room_id));
+        return { ...i, room: r || null, building: all('buildings').find(b => String(b.id) === String(i.building_id)) || null };
+      });
+      const counts = { all: is.length, new: 0, in_progress: 0, done: 0 };
+      is.forEach(i => { if (counts[i.status] !== undefined) counts[i.status]++; });
+      const status = params.get('status');
+      if (status && status !== 'all') is = is.filter(i => i.status === status);
+      is.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+      return { data: { ...paginate(is), counts } };
+    }
+    if (base === '/issues' && m === 'POST') {
+      if (!body.title) throw { error: { code: 'VALIDATION', message: 'Thiếu tiêu đề' } };
+      const n = all('issues').length + 1;
+      const i = create('issues', {
+        code: 'SC' + String(n).padStart(4, '0'),
+        title: body.title, description: body.description || '',
+        building_id: body.building_id || null, room_id: body.room_id || null,
+        priority: body.priority || 'medium', assignee: body.assignee || '',
+        cost: Number(body.cost) || 0, status: 'new',
+      });
+      return { data: i };
+    }
+    if (base.match(/^\/issues\/[\w-]+$/) && (m === 'PUT' || m === 'PATCH')) {
+      const id = base.split('/')[2];
+      const patch = { ...body };
+      if ('cost' in patch) patch.cost = Number(patch.cost) || 0;
+      const i = update('issues', id, patch);
+      if (!i) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy sự cố' } };
+      return { data: i };
+    }
+
+    // --- Finance (sổ quỹ) ---
+    if (base === '/finance/entries' && m === 'GET') {
+      let es = all('finance_entries').map(e => ({
+        ...e, building: all('buildings').find(b => String(b.id) === String(e.building_id)) || null,
+      }));
+      const mo = params.get('month'), yr = params.get('year');
+      if (mo && yr) es = es.filter(e => String(e.date).slice(0, 7) === `${yr}-${String(mo).padStart(2, '0')}`);
+      if (params.get('type')) es = es.filter(e => e.type === params.get('type'));
+      es.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return { data: paginate(es) };
+    }
+    if (base === '/finance/entries' && m === 'POST') {
+      const amount = Number(body.amount);
+      if (!amount || amount <= 0) throw { error: { code: 'VALIDATION', message: 'Số tiền không hợp lệ' } };
+      if (!['income', 'expense'].includes(body.type)) throw { error: { code: 'VALIDATION', message: 'Loại không hợp lệ' } };
+      return { data: create('finance_entries', {
+        type: body.type, building_id: body.building_id || null, category: body.category || '',
+        amount, date: body.date || new Date().toISOString().slice(0,10),
+        method: body.method || 'cash', description: body.description || '',
+      }) };
+    }
+    if (base.match(/^\/finance\/entries\/[\w-]+$/) && m === 'DELETE') {
+      remove('finance_entries', base.split('/')[3]); return { data: { message: 'deleted' } };
+    }
+    if (base === '/finance/summary') {
+      const nowD = new Date();
+      const mo = Number(params.get('month')) || nowD.getMonth() + 1;
+      const yr = Number(params.get('year')) || nowD.getFullYear();
+      const inMonth = (iso) => String(iso).slice(0, 7) === `${yr}-${String(mo).padStart(2, '0')}`;
+      const es = all('finance_entries').filter(e => inMonth(e.date));
+      const invoiceCollected = all('invoices').filter(i => i.month == mo && i.year == yr)
+        .reduce((s, i) => s + Number(i.paid || 0), 0);
+      const otherIncome = es.filter(e => e.type === 'income').reduce((s, e) => s + Number(e.amount), 0);
+      const expense = es.filter(e => e.type === 'expense').reduce((s, e) => s + Number(e.amount), 0);
+      const income = invoiceCollected + otherIncome;
+      return { data: { month: mo, year: yr, invoice_collected: invoiceCollected, other_income: otherIncome, income, expense, profit: income - expense } };
+    }
+
+    // --- Settings ---
+    if (base === '/settings' && m === 'GET') return { data: read('settings') || {} };
+    if (base === '/settings' && (m === 'PUT' || m === 'POST')) {
+      const s = Object.assign({}, read('settings') || {}, body);
+      write('settings', s);
+      return { data: s };
     }
 
     // --- Tạm trú ---
@@ -452,11 +626,11 @@
       }));
       return { data: paginate(ts) };
     }
-    if (base.match(/^\/tamtru\/[\w_]+\/done$/)) {
+    if (base.match(/^\/tamtru\/[\w-]+\/done$/)) {
       update('tamtru_records', base.split('/')[2], { status: 'done', confirmed_at: new Date().toISOString() });
       return { data: { message: 'ok' } };
     }
-    if (base.match(/^\/tamtru\/[\w_]+\/remove$/)) {
+    if (base.match(/^\/tamtru\/[\w-]+\/remove$/)) {
       update('tamtru_records', base.split('/')[2], { status: 'removed' });
       return { data: { message: 'ok' } };
     }
@@ -464,10 +638,14 @@
     // --- Permissions ---
     if (base === '/permissions/users') {
       if (m === 'POST') {
-        const u = create('users', { ...body, is_active: true });
+        if (!body.email || !body.name) throw { error: { code: 'VALIDATION', message: 'Thiếu tên hoặc email' } };
+        if (all('users').some(x => x.email === body.email))
+          throw { error: { code: 'DUPLICATE', message: 'Email đã tồn tại' } };
+        const { password, ...rest } = body; // không lưu mật khẩu trong demo
+        const u = create('users', { ...rest, role_id: Number(body.role_id) || body.role_id, is_active: true });
         return { data: u };
       }
-      const users = all('users').map(u => ({ ...u, role: all('roles').find(r => r.id === u.role_id) }));
+      const users = all('users').map(u => ({ ...u, role: all('roles').find(r => String(r.id) === String(u.role_id)) }));
       return { data: paginate(users) };
     }
     if (base === '/permissions/roles') return { data: all('roles').map(r => ({ ...r, permissions: all('permissions').slice(0, r.slug === 'admin' ? all('permissions').length : 20) })) };

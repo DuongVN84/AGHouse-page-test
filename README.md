@@ -107,7 +107,11 @@ Lần đầu mở, MockDB tự tạo:
 ✅ Mẫu hợp đồng — 11 chip ô tự điền click-to-copy, upload .docx
 ✅ Tạm trú — 3 tabs, copy link Zalo cho khách tự khai
 ✅ Hoá đơn — empty state tháng mới + tạo hàng loạt tự động (prorata + điện + nước + xe)
-✅ Ghi điện nước batch cho cả toà, tự tính "Số dùng"
+✅ Ghi điện nước batch cho cả toà, tự tính "Số dùng", chỉ số đầu lấy từ cuối tháng trước
+✅ Hoá đơn tính điện/nước từ chỉ số đã ghi + giá trong Cài đặt + phí gửi xe
+✅ Sự cố — tạo/sửa/chuyển trạng thái, ghi chi phí sửa
+✅ Thu chi — ghi khoản thu/chi, KPI tháng = tiền hoá đơn đã thu + thu khác − chi
+✅ Cài đặt — lưu giá điện nước, hạn hoá đơn, bảo mật (localStorage)
 ✅ Phân quyền — 3 tab: Users / Roles chi tiết / Ma trận quyền
 ✅ Phân quyền ẩn menu tự động theo role (RBAC client-side)
 ✅ Responsive 3 breakpoint (1100px / 820px / 560px)

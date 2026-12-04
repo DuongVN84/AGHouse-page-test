@@ -43,6 +43,7 @@ body { background: linear-gradient(135deg, #4F6DF5, #EC4899); min-height: 100vh;
 <script src="assets/mock-db.js"></script>
 <script src="assets/aghouse.js"></script>
 <script>
+if (MockDB.currentUser()) location.replace('index.html');
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);

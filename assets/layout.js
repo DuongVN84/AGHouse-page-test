@@ -7,6 +7,14 @@
 
   const BASE = location.pathname.includes('/pages/') ? '../' : '';
 
+  // Auth guard: chưa đăng nhập → về trang login (ẩn trang ngay để không nháy nội dung)
+  if (!MockDB.currentUser()) {
+    document.documentElement.style.display = 'none';
+    location.replace(BASE + 'login.html');
+    return;
+  }
+  const esc = (v) => (global.AG ? AG.esc(v) : String(v ?? ''));
+
   const MENU = [
     { id: 'dashboard',   icon: '📊', label: 'Tổng quan',       href: BASE + 'index.html' },
     { id: 'buildings',   icon: '🏢', label: 'Toà nhà & phòng', href: BASE + 'pages/buildings.html' },
@@ -85,13 +93,13 @@
         <div class="topbar__right">
           <span class="user-chip">
             <span class="user-chip__dot"></span>
-            <span class="user-chip__name">${user?.name || '—'}</span>
-            <span class="user-chip__role">${role?.name || '—'}</span>
+            <span class="user-chip__name">${esc(user?.name || '—')}</span>
+            <span class="user-chip__role">${esc(role?.name || '—')}</span>
           </span>
           <button class="icon-btn has-dot" title="Thông báo">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           </button>
-          <button class="avatar">${(user?.name || 'U')[0].toUpperCase()}</button>
+          <button class="avatar">${esc((user?.name || 'U')[0].toUpperCase())}</button>
         </div>
       </header>
     `;

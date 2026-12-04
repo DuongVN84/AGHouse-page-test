@@ -63,19 +63,17 @@
         <li class="quick-item">💰 Nợ chưa thu: ${AG.fmt.vnd(data.outstanding)}</li>
     `;
 
-    // Mini chart - 6 bars
-    const months = [-5,-4,-3,-2,-1,0].map(i => {
-        const dd = new Date(); dd.setMonth(dd.getMonth() + i);
-        return { label: `T${dd.getMonth()+1}`, val: 20 + Math.random() * 50 };
-    });
-    const max = Math.max(...months.map(m => m.val));
+    // Chart doanh thu 6 tháng — tổng tiền hoá đơn theo tháng (triệu ₫)
+    const { data: rev } = await AG.api('/dashboard/revenue?months=6');
+    const months = rev.map(r => ({ label: `T${r.month}`, val: r.total / 1000000, paid: r.paid / 1000000 }));
+    const max = Math.max(1, ...months.map(m => m.val));
     document.getElementById('revBars').innerHTML = `
-        <div style="display:flex;align-items:flex-end;gap:12px;height:180px">
+        <div style="display:flex;align-items:flex-end;gap:12px;height:200px">
             ${months.map(m => `
-                <div style="flex:1;text-align:center">
-                    <div style="height:${(m.val/max)*160}px;background:linear-gradient(180deg,var(--brand-blue),var(--brand-pink));border-radius:8px 8px 0 0"></div>
+                <div style="flex:1;text-align:center" title="Tổng ${m.val.toFixed(1)}M · Đã thu ${m.paid.toFixed(1)}M">
+                    <div style="height:${Math.max(2, (m.val/max)*160)}px;background:${m.val ? 'linear-gradient(180deg,var(--brand-blue),var(--brand-pink))' : 'var(--border-soft)'};border-radius:8px 8px 0 0"></div>
                     <div style="font-size:11px;color:var(--text-500);margin-top:4px">${m.label}</div>
-                    <div style="font-size:12px;font-weight:600;color:var(--brand-blue-dark)">${m.val.toFixed(0)}M</div>
+                    <div style="font-size:12px;font-weight:600;color:var(--brand-blue-dark)">${m.val.toFixed(1)}M</div>
                 </div>
             `).join('')}
         </div>

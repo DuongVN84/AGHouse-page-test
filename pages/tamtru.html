@@ -40,15 +40,15 @@ async function load(tab) {
         const days = Math.floor((Date.now() - new Date(r.created_at || r.tenant?.created_at || Date.now())) / 86400000);
         const warn = days >= 3 ? 'pill--red' : 'pill--amber';
         return `<tr>
-            <td class="cell-strong">${r.tenant?.name || '—'}</td>
-            <td>${r.tenant?.phone || '—'}</td>
-            <td>${r.contract?.room?.building?.name || ''}/${r.contract?.room?.code || '—'}</td>
+            <td class="cell-strong">${AG.esc(r.tenant?.name || '—')}</td>
+            <td>${AG.esc(r.tenant?.phone || '—')}</td>
+            <td>${AG.esc(r.contract?.room?.building?.name || '')}/${AG.esc(r.contract?.room?.code || '—')}</td>
             <td>${AG.fmt.date(r.contract?.start_date || r.created_at)}</td>
             <td><span class="pill ${warn}">${days} ngày</span></td>
             <td><div class="row-act">
-                ${tab === 'pending' ? `<button onclick="markDone('${r.id}')" title="Đã khai">✓</button>` : ''}
-                ${tab === 'pending' ? `<button onclick="selfDeclare('${r.id}')" title="Khách tự khai">📱</button>` : ''}
-                ${tab === 'remove' ? `<button onclick="markRemoved('${r.id}')" title="Đã xoá">✓</button>` : ''}
+                ${tab === 'pending' ? `<button onclick="markDone('${AG.esc(r.id)}')" title="Đã khai">✓</button>` : ''}
+                ${tab === 'pending' ? `<button onclick="selfDeclare('${AG.esc(r.id)}')" title="Khách tự khai">📱</button>` : ''}
+                ${tab === 'remove' ? `<button onclick="markRemoved('${AG.esc(r.id)}')" title="Đã xoá">✓</button>` : ''}
             </div></td>
         </tr>`;
     }).join('') : `<tr><td colspan="6"><div class="empty-state">

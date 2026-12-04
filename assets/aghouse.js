@@ -38,5 +38,12 @@
     return new URLSearchParams(location.search).get(key) ?? def;
   }
 
-  global.AG = { api, fmt, toast, confirmAsync, openModal, closeModal, qs };
+  // Escape HTML — dùng cho MỌI dữ liệu người dùng nhập khi render qua innerHTML / template string
+  const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  function esc(v) {
+    if (v === null || v === undefined) return '';
+    return String(v).replace(/[&<>"']/g, c => ESC_MAP[c]);
+  }
+
+  global.AG = { api, fmt, toast, confirmAsync, openModal, closeModal, qs, esc };
 })(window);
