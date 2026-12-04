@@ -19,6 +19,8 @@
         <tbody id="tbody"><tr><td colspan="6" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
     </table>
 </div>
+<script src="../assets/master-raw.js"></script>
+<script src="../assets/master-import.js"></script>
 <script src="../assets/mock-db.js"></script>
 <script src="../assets/aghouse.js"></script>
 <script src="../assets/layout.js"></script>
@@ -29,7 +31,7 @@ async function load(q = '') {
     document.getElementById('cntActive').textContent = vehicles.length;
     document.getElementById('tbody').innerHTML = vehicles.length ? vehicles.map(v => `
         <tr>
-            <td class="cell-strong" style="font-family:monospace">${AG.esc(v.plate_number)}</td>
+            <td class="cell-strong" style="font-family:monospace">${v.plate_number ? AG.esc(v.plate_number) : '<span class="pill pill--amber">Chưa có biển số</span>'}</td>
             <td>${ {motorbike:'Xe máy',car:'Ô tô',bicycle:'Xe đạp',electric:'Xe điện'}[v.vehicle_type] || '—' }</td>
             <td>${AG.esc(v.brand || '—')} ${v.color ? ('/ ' + AG.esc(v.color)) : ''}</td>
             <td>${AG.esc(v.tenant?.name || '—')}</td>

@@ -36,6 +36,8 @@
     </div>
 </div>
 
+<script src="assets/master-raw.js"></script>
+<script src="assets/master-import.js"></script>
 <script src="assets/mock-db.js"></script>
 <script src="assets/aghouse.js"></script>
 <script src="assets/layout.js"></script>
@@ -57,7 +59,9 @@
         el.textContent = v;
     });
     document.getElementById('todoList').innerHTML = `
+        ${data.import_issues ? `<li class="quick-item"><a href="pages/import-report.html">📥 Dữ liệu Excel: ${data.import_issues.error} lỗi, ${data.import_issues.warning} cảnh báo cần kiểm tra →</a></li>` : ''}
         <li class="quick-item">⚠️ ${data.contracts_ending_soon} hợp đồng sắp hết hạn (30 ngày)</li>
+        ${data.contracts_overdue ? `<li class="quick-item"><a href="pages/contracts.html">⏰ ${data.contracts_overdue} hợp đồng đã quá hạn nhưng chưa gia hạn →</a></li>` : ''}
         <li class="quick-item">🆔 ${data.tamtru_overdue} khách chưa khai tạm trú</li>
         <li class="quick-item">🧾 ${data.unpaid_invoices} hoá đơn chưa thu</li>
         <li class="quick-item">💰 Nợ chưa thu: ${AG.fmt.vnd(data.outstanding)}</li>

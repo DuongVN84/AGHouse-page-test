@@ -25,6 +25,8 @@
         <tbody id="tbody"><tr><td colspan="7" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
     </table>
 </div>
+<script src="../assets/master-raw.js"></script>
+<script src="../assets/master-import.js"></script>
 <script src="../assets/mock-db.js"></script>
 <script src="../assets/aghouse.js"></script>
 <script src="../assets/layout.js"></script>
@@ -40,14 +42,15 @@ async function load(tab = 'active', q = '') {
     document.getElementById('cnt' + {active:'Active', ending_soon:'Ending', ended:'Ended'}[tab]).textContent = rows.length;
     document.getElementById('totalLabel').textContent = `${rows.length} ${{'active':'đang hiệu lực','ending_soon':'sắp hết hạn','ended':'đã kết thúc'}[tab]}`;
     document.getElementById('tbody').innerHTML = rows.length ? rows.map(c => {
-        const pill = c.status === 'active' ? 'pill--green' : c.status === 'ending_soon' ? 'pill--amber' : 'pill--grey';
+        const pill = c.is_overdue ? 'pill--red' : c.status === 'active' ? 'pill--green' : 'pill--grey';
+        const statusLabel = c.is_overdue ? 'Quá hạn' : ({'active':'Đang HL','ended':'Đã KT'}[c.status] || c.status);
         return `<tr>
             <td class="cell-strong">${AG.esc(c.room?.building?.name || '')}/${AG.esc(c.room?.code || '')}</td>
             <td>${AG.esc(c.tenant?.name || '')} <span class="cell-muted">(${AG.esc(c.tenant?.phone || '')})</span></td>
             <td class="cell-muted" style="font-family:monospace;font-size:12px">${AG.esc(c.code)}</td>
             <td>${AG.fmt.date(c.start_date)}</td>
             <td>${AG.fmt.date(c.end_date)}</td>
-            <td><span class="pill ${pill}">${ {'active':'Đang HL','ending_soon':'Sắp hết','ended':'Đã KT'}[c.status] || c.status }</span></td>
+            <td><span class="pill ${pill}">${AG.esc(statusLabel)}</span></td>
             <td><div class="row-act">
                 <button title="Xuất Word" onclick="exportC('${AG.esc(c.id)}')">📄</button>
                 ${c.status === 'active' ? `<button class="danger" onclick="terminate('${AG.esc(c.id)}')" title="Kết thúc">⏹</button>` : ''}

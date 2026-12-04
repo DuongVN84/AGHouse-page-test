@@ -11,9 +11,54 @@
   const write = (k, v) => localStorage.setItem(PFX + k, JSON.stringify(v));
   const uid = (p) => (p || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+  /* ---------- Master data từ Excel (assets/master-raw.js + master-import.js) ---------- */
+  // Nguồn dữ liệu hiện tại: 'excel:<thời điểm export>' hoặc 'demo'
+  function dataSource() {
+    return (global.AG_MASTER_RAW && global.MasterImport) ? 'excel:' + global.AG_MASTER_RAW.exported_at : 'demo';
+  }
+  function seedFromMaster() {
+    let m;
+    try { m = global.MasterImport.build(global.AG_MASTER_RAW); }
+    catch (e) { console.error('[AG^House] Lỗi nhập master data, dùng dữ liệu demo:', e); return false; }
+    ['buildings', 'rooms', 'tenants', 'contracts', 'vehicles', 'tamtru_records', 'utility_readings', 'invoices']
+      .forEach(k => write(k, m[k] || []));
+    write('owners', [{ id: 1, name: 'An Gia', phone: '', email: '' }]);
+    write('import_report', m.report);
+    const elec = m.buildings.map(b => b.elec_price).filter(Boolean);
+    const water = m.buildings.map(b => b.water_price).filter(Boolean);
+    const common = (arr, d) => arr.length ? arr.sort((a, b) => arr.filter(x => x === b).length - arr.filter(x => x === a).length)[0] : d;
+    writeSettings({ default_elec_price: common(elec, 3500), default_water_price_person: common(water, 100000) });
+    console.log('[AG^House] Đã nhập master data từ Excel:', m.report.counts, m.report.by_level);
+    return true;
+  }
+  function writeSettings(over = {}) {
+    write('settings', Object.assign({
+      brand_name: 'AG^House.vn',
+      default_elec_price: 3500,
+      water_mode: 'per_person',          // 'per_person' | 'meter'
+      default_water_price_person: 100000, // ₫/người/tháng
+      default_water_price_m3: 18000,      // ₫/m³ khi tính theo đồng hồ
+      invoice_due_day: 5,
+      reminder_days: '7, 14, 30',
+      late_fee_pct: 0,
+      require_2fa_admin: false,
+      session_timeout_min: 30,
+      bank_linked: false,
+    }, over));
+  }
+
   /* ---------- Seed data lần đầu ---------- */
   function seed() {
-    if (read('_seeded')) return;
+    if (read('_seeded')) {
+      // Có file Excel mới export (hoặc chuyển demo ↔ Excel) → nạp lại dữ liệu, giữ phiên đăng nhập
+      if (read('_seed_source') === dataSource()) return;
+      const keepUser = read('current_user_id');
+      Object.keys(localStorage).forEach(k => { if (k.startsWith(PFX)) localStorage.removeItem(k); });
+      seed();
+      if (keepUser !== null) write('current_user_id', keepUser);
+      return;
+    }
+    write('_seed_source', dataSource());
 
     // Users
     write('users', [
@@ -44,6 +89,13 @@
 
     // Owners
     write('owners', [{ id: 1, name: 'Chủ tài khoản (Admin)', phone: '0900000001', email: 'admin@aghouse.vn' }]);
+
+    // Có master data từ Excel → dùng dữ liệu thật thay cho dữ liệu demo ngẫu nhiên
+    if (dataSource() !== 'demo' && seedFromMaster()) {
+      write('current_user_id', null);
+      write('_seeded', true);
+      return;
+    }
 
     // Buildings + rooms
     const buildings = [
@@ -179,19 +231,7 @@
     write('invoices', invoices);
 
     // Settings
-    write('settings', {
-      brand_name: 'AG^House.vn',
-      default_elec_price: 3500,
-      water_mode: 'per_person',          // 'per_person' | 'meter'
-      default_water_price_person: 100000, // ₫/người/tháng
-      default_water_price_m3: 18000,      // ₫/m³ khi tính theo đồng hồ
-      invoice_due_day: 5,
-      reminder_days: '7, 14, 30',
-      late_fee_pct: 0,
-      require_2fa_admin: false,
-      session_timeout_min: 30,
-      bank_linked: false,
-    });
+    writeSettings();
 
     // Chưa đăng nhập — lần đầu mở sẽ vào trang login
     write('current_user_id', null);
@@ -302,8 +342,11 @@
         outstanding: total - paid,
         unpaid_invoices: invs.filter(i => i.status !== 'paid').length,
         contracts_ending_soon: all('contracts').filter(c => {
+          if (c.status !== 'active' || !c.end_date) return false;
           const e = new Date(c.end_date); return e > new Date() && (e - new Date()) < 30*86400000;
         }).length,
+        contracts_overdue: all('contracts').filter(c => c.status === 'active' && c.end_date && new Date(c.end_date) < new Date()).length,
+        import_issues: (() => { const r = read('import_report'); return r ? { error: r.by_level?.error || 0, warning: r.by_level?.warning || 0 } : null; })(),
         tamtru_overdue: all('tamtru_records').filter(t => t.status === 'pending').length,
         total_tenants: all('tenants').length,
       }};
@@ -480,9 +523,13 @@
       }));
       const tab = params.get('tab') || 'active';
       const today = new Date();
-      if (tab === 'active') cs = cs.filter(c => c.status === 'active' && new Date(c.end_date) > today);
-      else if (tab === 'ending_soon') cs = cs.filter(c => c.status === 'active' && ((new Date(c.end_date) - today) < 30*86400000) && new Date(c.end_date) > today);
-      else if (tab === 'ended') cs = cs.filter(c => c.status === 'ended' || new Date(c.end_date) < today);
+      // Đang HL = còn hiệu lực (kể cả đã quá ngày kết thúc mà chưa thanh lý — hiển thị "Quá hạn")
+      // Sắp hết = còn ≤ 30 ngày hoặc đã quá hạn, cần gia hạn / thanh lý
+      const daysLeft = (c) => c.end_date ? (new Date(c.end_date) - today) / 86400000 : null;
+      cs.forEach(c => { if (c.status === 'active' && c.end_date && daysLeft(c) < 0) c.is_overdue = true; });
+      if (tab === 'active') cs = cs.filter(c => c.status === 'active');
+      else if (tab === 'ending_soon') cs = cs.filter(c => c.status === 'active' && c.end_date && daysLeft(c) < 30);
+      else if (tab === 'ended') cs = cs.filter(c => c.status === 'ended');
       const s = params.get('search')?.toLowerCase() || '';
       if (s) cs = cs.filter(c => c.code.toLowerCase().includes(s) || c.tenant?.name.toLowerCase().includes(s));
       return { data: paginate(cs) };
@@ -685,6 +732,9 @@
       const income = invoiceCollected + otherIncome;
       return { data: { month: mo, year: yr, invoice_collected: invoiceCollected, other_income: otherIncome, income, expense, profit: income - expense } };
     }
+
+    // --- Báo cáo nhập dữ liệu Excel ---
+    if (base === '/import/report') return { data: read('import_report') };
 
     // --- Settings ---
     if (base === '/settings' && m === 'GET') return { data: read('settings') || {} };

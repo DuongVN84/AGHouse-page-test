@@ -1,0 +1,97 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Nhập dữ liệu Excel — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="settings">
+<div class="crumb"><a href="settings.html">← Cài đặt</a></div>
+<div class="page-head">
+    <div><h1>Báo cáo nhập dữ liệu Excel</h1>
+    <div class="sub" id="sub">Dữ liệu thiếu hoặc không phù hợp khi nhập master data.</div></div>
+</div>
+
+<div id="noData" class="form-section" style="display:none">
+    <h3 class="form-section__title">Chưa có dữ liệu Excel</h3>
+    <p class="form-section__sub">Website đang chạy với dữ liệu demo. Để nhập dữ liệu thật, chạy lệnh sau ở thư mục gốc repo rồi tải lại trang:</p>
+    <pre style="background:var(--bg-app);padding:12px;border-radius:8px;overflow:auto">powershell -ExecutionPolicy Bypass -File tools\export-master-data.ps1</pre>
+</div>
+
+<div id="content" style="display:none">
+    <div class="kpi-grid" id="kpis"></div>
+    <div class="form-section">
+        <h3 class="form-section__title">Nguồn</h3>
+        <div id="sources" class="cell-muted" style="font-size:13px;line-height:1.7"></div>
+    </div>
+    <div class="table-wrap">
+        <div class="table-toolbar">
+            <div class="tabs">
+                <button class="tab is-on" data-l="all">Tất cả <span class="tab__count" id="cnt-all">0</span></button>
+                <button class="tab" data-l="error">Lỗi <span class="tab__count" id="cnt-error">0</span></button>
+                <button class="tab" data-l="warning">Cảnh báo <span class="tab__count" id="cnt-warning">0</span></button>
+                <button class="tab" data-l="info">Thông tin <span class="tab__count" id="cnt-info">0</span></button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+                <select id="bldFilter" class="field__select" style="width:auto"><option value="">Tất cả toà</option></select>
+                <div class="search-mini"><input type="text" id="searchInput" placeholder="Phòng, nội dung..."/></div>
+            </div>
+        </div>
+        <table class="data">
+            <thead><tr><th>Mức</th><th>Toà</th><th>Phòng</th><th>Trường</th><th>Vấn đề</th><th>Giá trị trong Excel</th></tr></thead>
+            <tbody id="tbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script src="../assets/master-raw.js"></script>
+<script src="../assets/master-import.js"></script>
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+const LEVEL = { error: ['Lỗi', 'pill--red'], warning: ['Cảnh báo', 'pill--amber'], info: ['Thông tin', 'pill--blue'] };
+let items = [], level = 'all';
+function render() {
+    const b = document.getElementById('bldFilter').value;
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const base = items.filter(i => (!b || i.building === b) &&
+        (!q || [i.room, i.field, i.message, i.value].join(' ').toLowerCase().includes(q)));
+    ['error', 'warning', 'info'].forEach(l => document.getElementById('cnt-' + l).textContent = base.filter(i => i.level === l).length);
+    document.getElementById('cnt-all').textContent = base.length;
+    document.querySelectorAll('.tab[data-l]').forEach(t => t.classList.toggle('is-on', t.dataset.l === level));
+    const rows = level === 'all' ? base : base.filter(i => i.level === level);
+    document.getElementById('tbody').innerHTML = rows.length ? rows.map(i => {
+        const [ll, lc] = LEVEL[i.level] || [i.level, 'pill--grey'];
+        return `<tr>
+            <td><span class="pill ${lc}">${ll}</span></td>
+            <td class="cell-strong">${AG.esc(i.building || '—')}</td>
+            <td>${AG.esc(i.room || '—')}</td>
+            <td class="cell-muted">${AG.esc(i.field)}</td>
+            <td>${AG.esc(i.message)}</td>
+            <td class="cell-muted" style="font-size:12px;max-width:340px">${AG.esc(i.value)}</td>
+        </tr>`;
+    }).join('') : `<tr><td colspan="6"><div class="empty-state"><div style="font-size:48px">✓</div><div class="empty-state__title">Không có mục nào</div></div></td></tr>`;
+}
+(async () => {
+    const { data: r } = await AG.api('/import/report');
+    if (!r) { document.getElementById('noData').style.display = ''; return; }
+    document.getElementById('content').style.display = '';
+    items = r.items || [];
+    const d = s => s ? new Date(s).toLocaleString('vi-VN') : '—';
+    document.getElementById('sub').textContent = `Export lúc ${d(r.exported_at)} · kỳ dữ liệu ${r.periods.join(', ')}`;
+    const c = r.counts;
+    document.getElementById('kpis').innerHTML = [
+        ['Toà nhà', c.buildings], ['Phòng', c.rooms], ['Khách thuê', c.tenants], ['Hợp đồng', c.contracts],
+        ['Xe', c.vehicles], ['Hoá đơn', c.invoices],
+    ].map(([l, v]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value">${v}</div></div>`).join('');
+    document.getElementById('sources').innerHTML = `Thư mục: <code>${AG.esc(r.source)}</code><br>` +
+        r.files.map(f => `📄 ${AG.esc(f.file)} <span class="cell-muted">(sửa ${d(f.modified)})</span>`).join('<br>');
+    const blds = [...new Set(items.map(i => i.building).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+    document.getElementById('bldFilter').insertAdjacentHTML('beforeend', blds.map(b => `<option>${AG.esc(b)}</option>`).join(''));
+    if (r.by_level?.error) level = 'error';
+    render();
+})();
+document.querySelectorAll('.tab[data-l]').forEach(t => t.addEventListener('click', () => { level = t.dataset.l; render(); }));
+document.getElementById('bldFilter').addEventListener('change', render);
+document.getElementById('searchInput').addEventListener('input', render);
+</script>
+</body></html>

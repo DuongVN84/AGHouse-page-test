@@ -32,6 +32,27 @@ Notes on the layout:
 - Never go back to `document.body.innerHTML = ...` re-wrapping, or to deferring the render. Either one destroys every listener the page's inline script attaches with `addEventListener`, and forms, tabs and search then silently stop working.
 - Pages under `pages/` use `../assets/...` paths. `layout.js` works out its link prefix (`BASE`) by checking whether the URL contains `/pages/`.
 
+## Master data from Excel
+
+Real operating data comes from the Excel files in `D:\MyVibecoding\tailieuthamkhao`:
+
+- `DOANH THU ... THANG 12 ....xlsx`: one file per building, covering one month.
+- `Bill_*.xlsx`: a multi-building tracking workbook.
+
+The pipeline:
+
+1. `tools/export-master-data.ps1` reads the files through Excel COM, read-only, and writes the raw cell values to `assets/master-raw.js` (`window.AG_MASTER_RAW`).
+   - The script must stay ASCII-only, because PowerShell 5.1 reads BOM-less files as ANSI.
+   - Re-run it whenever the Excel files change: `powershell -ExecutionPolicy Bypass -File tools\export-master-data.ps1`.
+2. `assets/master-import.js` (`MasterImport.build(raw)`) turns the raw cells into the MockDB tables and produces `report.items`, a list of `{level: error|warning|info, building, room, field, message, value}`.
+   - All parsing and validation lives here.
+   - The DOANH THU sheet comes in 3 column layouts (A/B/C), detected from the row-5 headers.
+   - Bill sheets are mapped by header name.
+3. `mock-db.js` `seed()` uses the master data whenever it is present. `_seed_source` stores the export timestamp, so a new export automatically reseeds the database and keeps the login session. Without `master-raw.js`, the site falls back to random demo data.
+4. `pages/import-report.html` shows the report. The Settings page and the dashboard link to it.
+
+Every page must load `master-raw.js` and `master-import.js` before `mock-db.js`. `master-raw.js` contains real tenant names and phone numbers.
+
 ## Testing
 
 There is no test suite. You can drive the pages with headless Chrome:
