@@ -7,6 +7,27 @@
 
   const BASE = location.pathname.includes('/pages/') ? '../' : '';
 
+  // Phiên bản giao diện (style.css): ?css=1.0.0 trên URL hoặc chọn ở trang Cài đặt.
+  // Bản lưu nằm ở assets/css/versions/style-v<version>.css; lỗi tải → quay về assets/styles.css.
+  (function applyCssVersion() {
+    let v = null;
+    try {
+      const q = new URLSearchParams(location.search).get('css');
+      if (q !== null) { if (q === '' || q === 'current') localStorage.removeItem('ag_css_version'); else localStorage.setItem('ag_css_version', q); }
+      v = localStorage.getItem('ag_css_version');
+    } catch (_) {}
+    if (!v || !/^\d+\.\d+\.\d+$/.test(v)) return;
+    const link = document.querySelector('link[rel="stylesheet"][href$="styles.css"]');
+    if (!link) return;
+    const original = link.getAttribute('href');
+    link.addEventListener('error', () => {
+      link.setAttribute('href', original);
+      try { localStorage.removeItem('ag_css_version'); } catch (_) {}
+    }, { once: true });
+    link.setAttribute('href', BASE + 'assets/css/versions/style-v' + v + '.css');
+    document.documentElement.dataset.cssVersion = v;
+  })();
+
   // Auth guard: chưa đăng nhập → về trang login (ẩn trang ngay để không nháy nội dung)
   if (!MockDB.currentUser()) {
     document.documentElement.style.display = 'none';
@@ -44,7 +65,7 @@
           <span class="logo-mark">
             <svg viewBox="0 0 48 48" width="36" height="36">
               <defs><linearGradient id="gSb" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#4F6DF5"/><stop offset="100%" stop-color="#EC4899"/>
+                <stop offset="0%" style="stop-color:var(--logo-from, #4F6DF5)"/><stop offset="100%" style="stop-color:var(--logo-to, #EC4899)"/>
               </linearGradient></defs>
               <rect width="48" height="48" rx="12" fill="url(#gSb)"/>
               <path d="M10 28 L24 12 L38 28" stroke="#FFF" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>

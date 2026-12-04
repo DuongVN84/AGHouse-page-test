@@ -32,6 +32,19 @@ Notes on the layout:
 - Never go back to `document.body.innerHTML = ...` re-wrapping, or to deferring the render. Either one destroys every listener the page's inline script attaches with `addEventListener`, and forms, tabs and search then silently stop working.
 - Pages under `pages/` use `../assets/...` paths. `layout.js` works out its link prefix (`BASE`) by checking whether the URL contains `/pages/`.
 
+## Styling & CSS versions
+
+- `assets/styles.css` is the active stylesheet: theme "Vật liệu", with terracotta, light-concrete and moss paint effects.
+- Released versions are frozen in `assets/css/versions/style-vX.Y.Z.css`. Never edit them.
+- To release a version: edit `assets/styles.css`, then run `tools\release-css.ps1 -Version X.Y.Z -Notes "..."`. The script snapshots the file, regenerates `assets/css/versions.js` and updates `assets/css/CHANGELOG.md`.
+- Colours are chosen per data domain through `body[data-active]`, which sets `--accent-*` variables:
+  - Money pages (invoices, finance, utilities): terracotta.
+  - People pages (tenants, contracts, tamtru, vehicles): moss.
+  - Everything else: concrete.
+- New blocks should use `var(--accent-paint)`, `var(--accent-wash)` or the `.paint--*` / `.wash--*` classes, not hard-coded colours.
+- Legacy token names (`--brand-blue`, `--brand-pink`, …) are remapped to the new palette because inline styles in the HTML still use them.
+- `layout.js` swaps the stylesheet when the URL has `?css=X.Y.Z` (or `?css=current` to go back) or when a version was chosen on the Settings page. The choice is stored in `localStorage.ag_css_version`.
+
 ## Master data from Excel
 
 Real operating data comes from the Excel files in `D:\MyVibecoding\tailieuthamkhao`:

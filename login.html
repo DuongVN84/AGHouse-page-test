@@ -7,17 +7,21 @@
 <link rel="stylesheet" href="assets/styles.css"/>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml"/>
 <style>
-body { background: linear-gradient(135deg, #4F6DF5, #EC4899); min-height: 100vh; display: grid; place-items: center; }
-.login-card { background: #fff; padding: 40px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.3); width: 400px; }
+/* Màu lấy từ biến của style.css đang dùng; giá trị sau dấu phẩy là màu dự phòng (bản v1) */
+body { background: var(--paint-moss, linear-gradient(135deg, #4F6DF5, #EC4899)); min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.login-card { background: var(--wash-plaster, #fff); padding: 40px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.3); width: 400px; max-width: 100%; position: relative; overflow: hidden; }
+.login-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--paint-terracotta, transparent); }
+.login-brand { font-size: 32px; font-weight: 800; color: var(--text-900, #0F1E3C); }
+.login-brand span { color: var(--terra-600, #EC4899); }
 </style>
 </head>
 <body>
 <div class="login-card">
     <div style="text-align:center;margin-bottom:24px">
-        <div style="font-size:32px;font-weight:800;color:#0F1E3C">
-            AG<span style="color:#EC4899">^</span>House<span style="color:#EC4899;font-size:20px">.vn</span>
+        <div class="login-brand">
+            AG<span>^</span>House<span style="font-size:20px">.vn</span>
         </div>
-        <div style="color:#64748B;font-size:13px;margin-top:4px">Quản lý căn hộ dịch vụ</div>
+        <div style="color:var(--text-500, #64748B);font-size:13px;margin-top:4px">Quản lý căn hộ dịch vụ</div>
     </div>
     <form id="loginForm">
         <div class="field">

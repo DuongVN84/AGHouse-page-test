@@ -66,6 +66,20 @@
 </form>
 
 <div class="form-section">
+    <h3 class="form-section__title">🎨 Giao diện (style.css)</h3>
+    <p class="form-section__sub">Mỗi lần chỉnh sửa giao diện được lưu thành một phiên bản riêng. Chọn để xem thử — chỉ áp dụng trên trình duyệt này.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <select id="cssVersionSel" class="field__select" style="width:auto;min-width:320px"></select>
+        <button type="button" class="btn btn--primary" id="cssApplyBtn">Áp dụng</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+        <span class="pill paint--terracotta" style="padding:6px 14px">Cam đất · Tiền</span>
+        <span class="pill paint--moss" style="padding:6px 14px">Xanh lá · Con người</span>
+        <span class="pill paint--concrete" style="padding:6px 14px">Bê tông · Tài sản / hệ thống</span>
+    </div>
+</div>
+
+<div class="form-section">
     <h3 class="form-section__title">📥 Dữ liệu từ Excel</h3>
     <p class="form-section__sub" id="importSummary">Đang kiểm tra…</p>
     <a href="import-report.html" class="btn btn--ghost">Xem báo cáo nhập dữ liệu →</a>
@@ -77,6 +91,7 @@
     <button class="btn btn--ghost" onclick="if(confirm('Reset toàn bộ data về mặc định?')){MockDB.reset();location.reload()}">🔄 Reset dữ liệu demo</button>
 </div>
 
+<script src="../assets/css/versions.js"></script>
 <script src="../assets/master-raw.js"></script>
 <script src="../assets/master-import.js"></script>
 <script src="../assets/mock-db.js"></script>
@@ -99,6 +114,21 @@ function syncWaterMode() {
     syncWaterMode();
 })();
 document.getElementById('waterMode').addEventListener('change', syncWaterMode);
+
+// Phiên bản giao diện
+(function () {
+    const sel = document.getElementById('cssVersionSel');
+    const list = window.AG_CSS_VERSIONS || [];
+    let chosen = null;
+    try { chosen = localStorage.getItem('ag_css_version'); } catch (_) {}
+    sel.innerHTML = `<option value="">Bản hiện hành (v${AG.esc(window.AG_CSS_CURRENT || '?')})</option>` +
+        list.map(v => `<option value="${AG.esc(v.version)}" ${v.version === chosen ? 'selected' : ''}>v${AG.esc(v.version)} · ${AG.esc(v.date)} · ${AG.esc(v.title)}</option>`).join('');
+    document.getElementById('cssApplyBtn').addEventListener('click', () => {
+        const u = new URL(location.href);
+        u.searchParams.set('css', sel.value || 'current');
+        location.href = u.toString();
+    });
+})();
 AG.api('/import/report').then(({ data: r }) => {
     document.getElementById('importSummary').textContent = r
         ? `Đang dùng dữ liệu thật từ ${r.files.length} file Excel (kỳ ${r.periods.join(', ')}): ${r.counts.buildings} toà, ${r.counts.rooms} phòng, ${r.counts.tenants} khách. ${r.by_level.error || 0} lỗi, ${r.by_level.warning || 0} cảnh báo.`

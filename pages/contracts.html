@@ -46,7 +46,7 @@ async function load(tab = 'active', q = '') {
         const statusLabel = c.is_overdue ? 'Quá hạn' : ({'active':'Đang HL','ended':'Đã KT'}[c.status] || c.status);
         return `<tr>
             <td class="cell-strong">${AG.esc(c.room?.building?.name || '')}/${AG.esc(c.room?.code || '')}</td>
-            <td>${AG.esc(c.tenant?.name || '')} <span class="cell-muted">(${AG.esc(c.tenant?.phone || '')})</span></td>
+            <td>${AG.esc(c.tenant?.name || '')}${c.tenant?.phone ? ` <span class="cell-muted">(${AG.esc(c.tenant.phone)})</span>` : ''}</td>
             <td class="cell-muted" style="font-family:monospace;font-size:12px">${AG.esc(c.code)}</td>
             <td>${AG.fmt.date(c.start_date)}</td>
             <td>${AG.fmt.date(c.end_date)}</td>
