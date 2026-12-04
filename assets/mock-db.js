@@ -138,6 +138,7 @@
     });
     write('tenants', tenants);
     write('contracts', contracts);
+    write('rooms', rooms); // ghi lại sau khi gán status 'occupied' + current_contract_id
     write('vehicles', vehicles);
     write('tamtru_records', tamtru);
 
@@ -215,6 +216,20 @@
     write(k, list); return list[i];
   }
   function remove(k, id) { write(k, all(k).filter(x => String(x.id) !== String(id))); }
+
+  // ID phòng giữ dạng số tăng dần (dữ liệu seed dùng số)
+  function nextRoomId() {
+    return all('rooms').reduce((mx, r) => Math.max(mx, Number(r.id) || 0), 0) + 1;
+  }
+  function validateRoom(r, current) {
+    const code = String(r.code || '').trim();
+    if (!code) throw { error: { code: 'VALIDATION', message: 'Thiếu số phòng' } };
+    if (!r.building_id || !get('buildings', r.building_id)) throw { error: { code: 'VALIDATION', message: 'Toà nhà không hợp lệ' } };
+    const dup = all('rooms').some(x => String(x.building_id) === String(r.building_id)
+      && x.code.toLowerCase() === code.toLowerCase() && (!current || String(x.id) !== String(current.id)));
+    if (dup) throw { error: { code: 'DUPLICATE', message: `Phòng ${code} đã tồn tại trong toà này` } };
+    return { code };
+  }
 
   /* ---------- API fake — mimic REST response shape ---------- */
   function paginate(data, perPage = 50) { return { data: data, current_page: 1, per_page: perPage, total: data.length }; }
@@ -322,16 +337,39 @@
       return { data: paginate(s ? bs.filter(b => b.name.toLowerCase().includes(s) || b.address.toLowerCase().includes(s)) : bs) };
     }
     if (base === '/buildings' && m === 'POST') {
-      const { rooms_bulk, ...bData } = body;
-      const b = create('buildings', { ...bData, floors: bData.floors });
-      let nextId = (all('rooms').at(-1)?.id || 0) + 1;
-      (rooms_bulk || []).forEach(cfg => {
+      const { rooms_bulk, rooms: roomList, ...bData } = body;
+      if (!bData.name || !bData.address) throw { error: { code: 'VALIDATION', message: 'Thiếu tên hoặc địa chỉ toà' } };
+      if (bData.code && all('buildings').some(x => (x.code || '').toLowerCase() === String(bData.code).toLowerCase()))
+        throw { error: { code: 'DUPLICATE', message: 'Mã toà đã tồn tại' } };
+      const b = create('buildings', bData);
+      // Ưu tiên danh sách phòng tường minh [{code, floor}] (form gửi đúng như preview)
+      const list = [];
+      if (Array.isArray(roomList)) roomList.forEach(r => list.push({ code: String(r.code), floor: String(r.floor) }));
+      else (rooms_bulk || []).forEach(cfg => {
         for (let i = 0; i < cfg.rooms_per_floor; i++) {
           const code = cfg.start_number ? String(cfg.start_number + i)
             : (isNaN(cfg.floor) ? cfg.floor.toUpperCase() + (i+1) : cfg.floor + String(i+1).padStart(2,'0'));
-          create('rooms', { id: nextId++, building_id: b.id, code, floor: cfg.floor, area: b.default_area, base_price: b.default_price, status: 'vacant', max_tenants: 2 });
+          list.push({ code, floor: cfg.floor });
         }
       });
+      list.forEach(r => create('rooms', {
+        id: nextRoomId(), building_id: b.id, code: r.code, floor: r.floor,
+        area: b.default_area || null, base_price: b.default_price || 0, status: 'vacant', max_tenants: 2,
+      }));
+      return { data: b };
+    }
+    if (base.match(/^\/buildings\/[\w-]+$/) && m === 'GET') {
+      const b = get('buildings', base.split('/')[2]);
+      if (!b) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy toà nhà' } };
+      return { data: { ...b, rooms: all('rooms').filter(r => String(r.building_id) === String(b.id)) } };
+    }
+    if (base.match(/^\/buildings\/[\w-]+$/) && (m === 'PUT' || m === 'PATCH')) {
+      const id = base.split('/')[2];
+      const { rooms, rooms_bulk, id: _ignore, ...patch } = body;
+      if (patch.code && all('buildings').some(x => String(x.id) !== String(id) && (x.code || '').toLowerCase() === String(patch.code).toLowerCase()))
+        throw { error: { code: 'DUPLICATE', message: 'Mã toà đã tồn tại' } };
+      const b = update('buildings', id, patch);
+      if (!b) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy toà nhà' } };
       return { data: b };
     }
     if (base.match(/^\/buildings\/[\w-]+$/) && m === 'DELETE') {
@@ -346,6 +384,37 @@
     }
 
     // --- Rooms ---
+    if (base === '/rooms' && m === 'POST') {
+      const v = validateRoom(body, null);
+      const r = create('rooms', {
+        id: nextRoomId(), building_id: body.building_id, code: v.code, floor: String(body.floor || ''),
+        area: body.area !== '' && body.area != null ? Number(body.area) : null,
+        base_price: Number(body.base_price) || 0, max_tenants: Number(body.max_tenants) || 2,
+        status: body.status === 'maintenance' ? 'maintenance' : 'vacant',
+      });
+      return { data: r };
+    }
+    if (base.match(/^\/rooms\/[\w-]+$/) && (m === 'PUT' || m === 'PATCH')) {
+      const id = base.split('/')[2];
+      const cur = get('rooms', id);
+      if (!cur) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy phòng' } };
+      const v = validateRoom({ ...cur, ...body }, cur);
+      const patch = { code: v.code };
+      if ('floor' in body) patch.floor = String(body.floor || '');
+      if ('area' in body) patch.area = body.area !== '' && body.area != null ? Number(body.area) : null;
+      if ('base_price' in body) patch.base_price = Number(body.base_price) || 0;
+      if ('max_tenants' in body) patch.max_tenants = Number(body.max_tenants) || 1;
+      // Trạng thái "occupied" chỉ do hợp đồng quyết định
+      if ('status' in body && cur.status !== 'occupied') patch.status = body.status === 'maintenance' ? 'maintenance' : 'vacant';
+      return { data: update('rooms', id, patch) };
+    }
+    if (base.match(/^\/rooms\/[\w-]+$/) && m === 'DELETE') {
+      const r = get('rooms', base.split('/')[2]);
+      if (!r) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy phòng' } };
+      if (r.status === 'occupied') throw { error: { code: 'CONFLICT', message: 'Phòng đang có khách thuê, kết thúc hợp đồng trước khi xoá' } };
+      remove('rooms', r.id);
+      return { data: { message: 'deleted' } };
+    }
     if (base === '/rooms') {
       let rs = all('rooms').map(r => ({
         ...r,
@@ -452,7 +521,16 @@
         const r = all('rooms').find(x => x.id === c.room_id);
         return r?.building_id == building_id && c.status === 'active';
       });
-      const st = read('settings') || {};
+      const gs = read('settings') || {};
+      const bld = get('buildings', building_id) || {};
+      // Giá riêng của toà (form toà nhà) ưu tiên hơn giá mặc định trong Cài đặt
+      const st = { ...gs };
+      if (bld.elec_price != null) st.default_elec_price = bld.elec_price;
+      if (bld.water_mode) st.water_mode = bld.water_mode === 'meter' ? 'meter' : 'per_person';
+      if (bld.water_price != null) {
+        if (st.water_mode === 'meter') st.default_water_price_m3 = bld.water_price;
+        else st.default_water_price_person = bld.water_price;
+      }
       const elecPrice = Number(st.default_elec_price) || 0;
       const dueDay = Number(st.invoice_due_day) || 5;
       const readings = all('utility_readings').filter(x => x.month == month && x.year == year);

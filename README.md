@@ -35,7 +35,8 @@ aghouse_static/
 ├── login.html                   Trang đăng nhập
 ├── pages/                       14 trang chức năng
 │   ├── buildings.html           Danh sách toà nhà
-│   ├── building-form.html       Form thêm/sửa toà (có preview phòng real-time)
+│   ├── building-form.html       Form thêm/sửa toà (có preview phòng real-time; ?id= để sửa)
+│   ├── rooms.html               Danh sách phòng theo toà — thêm/sửa/xoá phòng
 │   ├── tenants.html             Danh sách khách thuê
 │   ├── tenant-form.html         Form thêm khách gộp 3 phần
 │   ├── contracts.html           Hợp đồng — 3 tabs

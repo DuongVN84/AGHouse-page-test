@@ -1,0 +1,178 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phòng — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="buildings">
+<div class="crumb"><a href="buildings.html">← Toà nhà &amp; phòng</a></div>
+<div class="page-head">
+    <div><h1 id="pageTitle">Phòng</h1><div class="sub" id="pageSub">Thêm, sửa giá, đổi số phòng hoặc xoá phòng trống.</div></div>
+    <div class="page-head__actions">
+        <select id="buildingSel" class="field__select" style="width:auto"></select>
+        <a id="editBldBtn" class="btn btn--ghost">✎ Sửa toà</a>
+        <button class="btn btn--primary" id="addRoomBtn">+ Thêm phòng</button>
+    </div>
+</div>
+<div class="table-wrap">
+    <div class="table-toolbar">
+        <div class="tabs">
+            <button class="tab is-on" data-f="all">Tất cả <span class="tab__count" id="cnt-all">0</span></button>
+            <button class="tab" data-f="vacant">Trống <span class="tab__count" id="cnt-vacant">0</span></button>
+            <button class="tab" data-f="occupied">Đang thuê <span class="tab__count" id="cnt-occupied">0</span></button>
+            <button class="tab" data-f="maintenance">Bảo trì <span class="tab__count" id="cnt-maintenance">0</span></button>
+        </div>
+    </div>
+    <table class="data">
+        <thead><tr><th>Phòng</th><th>Tầng</th><th>Diện tích</th><th>Giá thuê</th><th>Tối đa</th><th>Khách thuê</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="8" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+    </table>
+</div>
+
+<div class="modal" id="roomModal">
+    <div class="modal__dialog">
+        <div class="modal__head">
+            <h3 id="roomModalTitle">Thêm phòng</h3>
+            <button class="modal__close" type="button" onclick="AG.closeModal('roomModal')">×</button>
+        </div>
+        <form id="roomForm">
+            <input type="hidden" name="room_id"/>
+            <div class="form-grid form-grid--2">
+                <div class="field"><label class="field__label">Số phòng <span class="req">*</span></label><input name="code" required class="field__input" placeholder="VD: 101"/></div>
+                <div class="field"><label class="field__label">Tầng</label><input name="floor" class="field__input" placeholder="VD: 1"/></div>
+                <div class="field"><label class="field__label">Giá thuê</label>
+                    <div class="field__suffix" data-suffix="₫"><input type="number" min="0" name="base_price" class="field__input"/></div>
+                </div>
+                <div class="field"><label class="field__label">Diện tích</label>
+                    <div class="field__suffix" data-suffix="m²"><input type="number" min="0" step="0.1" name="area" class="field__input"/></div>
+                </div>
+                <div class="field"><label class="field__label">Số người tối đa</label><input type="number" min="1" name="max_tenants" class="field__input" value="2"/></div>
+                <div class="field"><label class="field__label">Trạng thái</label>
+                    <select name="status" class="field__select"><option value="vacant">Trống</option><option value="maintenance">Bảo trì</option></select>
+                    <div class="field__hint" id="statusHint" style="display:none">Phòng đang có hợp đồng — trạng thái do hợp đồng quyết định.</div>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn--ghost" onclick="AG.closeModal('roomModal')">Huỷ</button>
+                <button type="submit" class="btn btn--primary">Lưu</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+const STATUS = { vacant: ['Trống', 'pill--grey'], occupied: ['Đang thuê', 'pill--green'], maintenance: ['Bảo trì', 'pill--amber'] };
+let buildings = [], rooms = [], currentBuilding = null, currentFilter = 'all';
+
+async function loadBuildings() {
+    const { data } = await AG.api('/buildings');
+    buildings = data.data || data;
+    const sel = document.getElementById('buildingSel');
+    if (!buildings.length) {
+        document.getElementById('tbody').innerHTML = `<tr><td colspan="8"><div class="empty-state">
+            <div style="font-size:48px">🏢</div><div class="empty-state__title">Chưa có toà nhà</div>
+            <div><a href="building-form.html">Tạo toà nhà</a> trước khi thêm phòng.</div></div></td></tr>`;
+        document.getElementById('addRoomBtn').disabled = true;
+        return;
+    }
+    sel.innerHTML = buildings.map(b => `<option value="${AG.esc(b.id)}">${AG.esc(b.name)}</option>`).join('');
+    const wanted = AG.qs('building_id');
+    currentBuilding = buildings.some(b => String(b.id) === String(wanted)) ? wanted : buildings[0].id;
+    sel.value = currentBuilding;
+    loadRooms();
+}
+
+async function loadRooms() {
+    const b = buildings.find(x => String(x.id) === String(currentBuilding));
+    document.getElementById('pageTitle').textContent = 'Phòng — ' + (b?.name || '');
+    document.getElementById('editBldBtn').href = 'building-form.html?id=' + encodeURIComponent(currentBuilding);
+    history.replaceState(null, '', '?building_id=' + encodeURIComponent(currentBuilding));
+    const { data } = await AG.api('/rooms?building_id=' + encodeURIComponent(currentBuilding));
+    // Tầng hầm/trệt/lửng (không phải số) lên trước, sau đó tầng 1, 2, ...
+    const floorKey = f => isNaN(parseInt(f)) ? -1 : parseInt(f);
+    rooms = (data.data || data).sort((a, b) => floorKey(a.floor) - floorKey(b.floor)
+        || String(a.code).localeCompare(String(b.code), 'vi', { numeric: true }));
+    render();
+}
+
+function render() {
+    const counts = { all: rooms.length, vacant: 0, occupied: 0, maintenance: 0 };
+    rooms.forEach(r => { if (counts[r.status] !== undefined) counts[r.status]++; });
+    Object.entries(counts).forEach(([k, v]) => document.getElementById('cnt-' + k).textContent = v);
+    document.querySelectorAll('.tab[data-f]').forEach(t => t.classList.toggle('is-on', t.dataset.f === currentFilter));
+    const list = currentFilter === 'all' ? rooms : rooms.filter(r => r.status === currentFilter);
+    document.getElementById('tbody').innerHTML = list.length ? list.map(r => {
+        const [sl, sc] = STATUS[r.status] || [r.status, 'pill--grey'];
+        const tenant = r.active_contract?.tenant;
+        return `<tr>
+            <td class="cell-strong">${AG.esc(r.code)}</td>
+            <td>${AG.esc(r.floor || '—')}</td>
+            <td>${r.area ? AG.esc(r.area) + ' m²' : '—'}</td>
+            <td>${AG.fmt.vnd(r.base_price)}</td>
+            <td>${AG.esc(r.max_tenants || '—')} người</td>
+            <td>${tenant ? AG.esc(tenant.name) : '<span class="cell-muted">—</span>'}</td>
+            <td><span class="pill ${sc}">${sl}</span></td>
+            <td><div class="row-act">
+                <button title="Sửa" onclick="openEdit('${AG.esc(r.id)}')">✎</button>
+                ${r.status === 'occupied' ? '' : `<button class="danger" title="Xoá" onclick="delRoom('${AG.esc(r.id)}')">🗑</button>`}
+            </div></td>
+        </tr>`;
+    }).join('') : `<tr><td colspan="8"><div class="empty-state">
+        <div style="font-size:48px">🚪</div><div class="empty-state__title">Không có phòng nào</div>
+        <div>Bấm "+ Thêm phòng" để tạo.</div></div></td></tr>`;
+}
+
+function openNew() {
+    const b = buildings.find(x => String(x.id) === String(currentBuilding));
+    const f = document.getElementById('roomForm'); f.reset();
+    const el = f.elements;
+    el.room_id.value = '';
+    el.base_price.value = b?.default_price || '';
+    el.area.value = b?.default_area || '';
+    el.status.disabled = false;
+    document.getElementById('statusHint').style.display = 'none';
+    document.getElementById('roomModalTitle').textContent = 'Thêm phòng — ' + (b?.name || '');
+    AG.openModal('roomModal');
+    el.code.focus();
+}
+function openEdit(id) {
+    const r = rooms.find(x => String(x.id) === String(id)); if (!r) return;
+    const el = document.getElementById('roomForm').elements;
+    el.room_id.value = r.id;
+    ['code', 'floor', 'base_price', 'area', 'max_tenants'].forEach(k => el[k].value = r[k] ?? '');
+    const occupied = r.status === 'occupied';
+    el.status.value = occupied ? 'vacant' : r.status;
+    el.status.disabled = occupied;
+    document.getElementById('statusHint').style.display = occupied ? '' : 'none';
+    document.getElementById('roomModalTitle').textContent = 'Sửa phòng ' + r.code;
+    AG.openModal('roomModal');
+}
+async function delRoom(id) {
+    const r = rooms.find(x => String(x.id) === String(id));
+    if (!await AG.confirmAsync(`Xoá phòng ${r?.code || ''}?`)) return;
+    try {
+        await AG.api('/rooms/' + encodeURIComponent(id), { method: 'DELETE' });
+        AG.toast('Đã xoá phòng', 'success'); loadRooms();
+    } catch (err) { AG.toast(err.error?.message || 'Lỗi xoá', 'error'); }
+}
+
+document.getElementById('roomForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    const id = body.room_id; delete body.room_id;
+    body.building_id = currentBuilding;
+    try {
+        if (id) await AG.api('/rooms/' + encodeURIComponent(id), { method: 'PUT', body });
+        else await AG.api('/rooms', { method: 'POST', body });
+        AG.toast(id ? 'Đã lưu phòng' : 'Đã thêm phòng', 'success');
+        AG.closeModal('roomModal'); loadRooms();
+    } catch (err) { AG.toast(err.error?.message || 'Lỗi lưu phòng', 'error'); }
+});
+document.getElementById('buildingSel').addEventListener('change', e => { currentBuilding = e.target.value; loadRooms(); });
+document.getElementById('addRoomBtn').addEventListener('click', openNew);
+document.querySelectorAll('.tab[data-f]').forEach(t => t.addEventListener('click', () => { currentFilter = t.dataset.f; render(); }));
+loadBuildings();
+</script>
+</body></html>

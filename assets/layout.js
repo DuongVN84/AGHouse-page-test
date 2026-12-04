@@ -105,16 +105,20 @@
     `;
 
     // Wrap content vào main
-    const pageContent = document.body.innerHTML;
-    document.body.innerHTML = `
-      <div class="app">
+    // DI CHUYỂN node gốc của trang vào .content (không dùng innerHTML) để giữ nguyên
+    // element + event listener mà script của trang đã/ sẽ gắn.
+    const pageNodes = Array.from(document.body.childNodes);
+    const shell = document.createElement('div');
+    shell.className = 'app';
+    shell.innerHTML = `
         ${sidebar}
         <main class="main">
           ${topbar}
-          <section class="content">${pageContent}</section>
+          <section class="content"></section>
         </main>
-      </div>
     `;
+    shell.querySelector('.content').append(...pageNodes);
+    document.body.prepend(shell);
 
     // Event: logout
     document.querySelectorAll('[data-action="logout"]').forEach(el => el.addEventListener('click', (e) => {
@@ -129,8 +133,8 @@
 
   global.Layout = { render };
 
-  // Auto render khi DOM ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', render);
-  } else { render(); }
+  // Render NGAY (layout.js được include cuối <body>, nội dung trang đã parse xong),
+  // để script inline phía sau chạy trên DOM đã ở vị trí cuối cùng.
+  if (document.body) render();
+  else document.addEventListener('DOMContentLoaded', render);
 })(window);

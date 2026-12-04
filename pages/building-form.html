@@ -6,7 +6,7 @@
 </head><body data-active="buildings">
 <div class="crumb"><a href="buildings.html">← Toà nhà &amp; phòng</a></div>
 <div class="page-head">
-    <div><h1>Thêm toà nhà</h1><div class="sub">Đặt số phòng theo tầng, đổi tên sau được.</div></div>
+    <div><h1 id="formTitle">Thêm toà nhà</h1><div class="sub" id="formSub">Đặt số phòng theo tầng, đổi tên sau được.</div></div>
 </div>
 <form id="buildingForm" class="layout-form">
 <div>
@@ -25,7 +25,7 @@
         </div>
     </div>
 
-    <div class="form-section">
+    <div class="form-section" data-create-only>
         <h3 class="form-section__title">Đánh số phòng</h3>
         <div class="seg" style="margin-bottom:14px">
             <label class="seg__item is-on"><input type="radio" name="room_numbering" value="by_floor" checked hidden/> 101, 102... theo tầng</label>
@@ -40,33 +40,40 @@
         </div>
         <div class="form-grid form-grid--3">
             <div class="field"><label class="field__label">Số tầng lầu</label><input type="number" id="inpFloors" class="field__input" value="3" min="1" max="30"/></div>
-            <div class="field"><label class="field__label">Số phòng đầu tầng 1</label><input type="number" id="inpFirstRoom" class="field__input" value="101"/></div>
+            <div class="field"><label class="field__label">Số phòng đầu tiên (kiểu liên nhau)</label><input type="number" id="inpFirstRoom" class="field__input" value="1" min="1"/></div>
+        </div>
+    </div>
+
+    <div class="form-section">
+        <h3 class="form-section__title">Giá phòng mặc định</h3>
+        <div class="form-grid form-grid--3">
             <div class="field"><label class="field__label">Giá phòng</label>
-                <div class="field__suffix" data-suffix="₫"><input type="number" name="default_price" class="field__input" placeholder="5500000"/></div>
+                <div class="field__suffix" data-suffix="₫"><input type="number" min="0" name="default_price" class="field__input" placeholder="5500000"/></div>
             </div>
             <div class="field"><label class="field__label">Diện tích</label>
-                <div class="field__suffix" data-suffix="m²"><input type="number" name="default_area" class="field__input" placeholder="25"/></div>
+                <div class="field__suffix" data-suffix="m²"><input type="number" min="0" step="0.1" name="default_area" class="field__input" placeholder="25"/></div>
             </div>
         </div>
+        <p class="field__hint" id="priceHint" style="display:none">Đổi giá mặc định không tự đổi giá các phòng đã có — sửa từng phòng ở trang Phòng.</p>
     </div>
 
     <div class="form-section">
         <h3 class="form-section__title">Giá điện nước</h3>
         <div class="form-grid form-grid--3">
             <div class="field"><label class="field__label">Giá điện một số</label>
-                <div class="field__suffix" data-suffix="₫"><input type="number" name="elec_price" class="field__input" value="3500"/></div>
+                <div class="field__suffix" data-suffix="₫"><input type="number" min="0" name="elec_price" class="field__input" value="3500"/></div>
             </div>
             <div class="field"><label class="field__label">Tính tiền nước</label>
                 <select name="water_mode" id="waterMode" class="field__select"><option value="person">Theo đầu người</option><option value="meter">Theo đồng hồ</option></select>
             </div>
             <div class="field"><label class="field__label"><span id="waterLabel">Giá nước một người</span></label>
-                <div class="field__suffix" data-suffix="₫"><input type="number" name="water_price" class="field__input" value="100000"/></div>
+                <div class="field__suffix" data-suffix="₫"><input type="number" min="0" name="water_price" class="field__input" value="100000"/></div>
             </div>
         </div>
         <div class="info-banner">Giá điện 3.500đ/số, nước 100.000đ/người là gợi ý. Có thể sửa ngay hoặc ở bước Giá điện nước.</div>
     </div>
 
-    <div class="form-section">
+    <div class="form-section" data-create-only>
         <h3 class="form-section__title">Số phòng mỗi tầng</h3>
         <table class="data" style="margin-bottom:0">
             <thead><tr><th>Tầng</th><th>Phòng</th><th style="text-align:right;width:120px">Số phòng</th></tr></thead>
@@ -79,10 +86,11 @@
 
     <div class="form-actions">
         <button type="button" class="btn btn--ghost" onclick="history.back()">Huỷ</button>
+        <a id="roomsLink" class="btn btn--ghost" style="display:none">Quản lý phòng →</a>
         <button type="submit" class="btn btn--primary">Lưu</button>
     </div>
 </div>
-<aside class="preview-panel">
+<aside class="preview-panel" data-create-only>
     <h3>Xem trước</h3>
     <div id="previewBody"></div>
 </aside>
@@ -92,7 +100,10 @@
 <script src="../assets/aghouse.js"></script>
 <script src="../assets/layout.js"></script>
 <script>
-const state = { extraFloors: new Set(), floors: 3, firstRoomNo: 101, roomNumbering: 'by_floor', perFloor: {} };
+const EDIT_ID = AG.qs('id');
+const state = { extraFloors: new Set(), floors: 3, firstRoomNo: 1, roomNumbering: 'by_floor', perFloor: {} };
+const ORDERED_EXTRA = ['hầm', 'trệt', 'lửng'];
+const EXTRA_PREFIX = { 'hầm': 'H', 'trệt': 'T', 'lửng': 'L' };
 
 document.querySelectorAll('.seg__item').forEach(el => el.addEventListener('click', (e) => {
     e.preventDefault();
@@ -100,7 +111,7 @@ document.querySelectorAll('.seg__item').forEach(el => el.addEventListener('click
     el.classList.add('is-on');
     el.querySelector('input').checked = true;
     state.roomNumbering = el.querySelector('input').value;
-    renderPreview();
+    renderFloorConfig(); renderPreview();
 }));
 document.querySelectorAll('.tier-extra').forEach(btn => btn.addEventListener('click', () => {
     const f = btn.dataset.floor;
@@ -112,97 +123,123 @@ document.getElementById('waterMode').addEventListener('change', e => {
     document.getElementById('waterLabel').textContent = e.target.value === 'person' ? 'Giá nước một người' : 'Giá nước một m³';
 });
 document.getElementById('inpFloors').addEventListener('input', e => {
-    state.floors = parseInt(e.target.value) || 1; renderFloorConfig(); renderPreview();
+    state.floors = Math.min(30, Math.max(1, parseInt(e.target.value) || 1)); renderFloorConfig(); renderPreview();
 });
 document.getElementById('inpFirstRoom').addEventListener('input', e => {
-    state.firstRoomNo = parseInt(e.target.value) || 101; renderPreview();
+    state.firstRoomNo = Math.max(1, parseInt(e.target.value) || 1); renderFloorConfig(); renderPreview();
 });
 
-function renderFloorConfig() {
-    const body = document.getElementById('floorConfigBody');
-    const rows = [];
-    for (const extra of state.extraFloors) {
-        if (state.perFloor[extra] === undefined) state.perFloor[extra] = 1;
-        rows.push({ label: 'Tầng ' + extra, key: extra });
+function extraFloorsOrdered() { return ORDERED_EXTRA.filter(f => state.extraFloors.has(f)); }
+
+// Nguồn duy nhất sinh danh sách phòng — dùng cho cả preview và lúc lưu
+function computeRooms() {
+    const groups = [];
+    for (const extra of extraFloorsOrdered()) {
+        const count = state.perFloor[extra] || 0;
+        groups.push({ key: extra, label: 'Tầng ' + extra, floor: extra,
+            codes: Array.from({ length: count }, (_, i) => EXTRA_PREFIX[extra] + (i + 1)) });
     }
+    let runningNo = state.firstRoomNo;
     for (let f = 1; f <= state.floors; f++) {
-        const key = 'f' + f;
-        if (state.perFloor[key] === undefined) state.perFloor[key] = 5;
-        rows.push({ label: 'Tầng ' + f, key, floor: f });
+        const count = state.perFloor['f' + f] || 0;
+        let codes;
+        if (state.roomNumbering === 'by_floor') codes = Array.from({ length: count }, (_, i) => String(f * 100 + 1 + i));
+        else if (state.roomNumbering === 'sequential') codes = Array.from({ length: count }, () => String(runningNo++));
+        else codes = Array.from({ length: count }, (_, i) => String.fromCharCode(64 + f) + (i + 1));
+        groups.push({ key: 'f' + f, label: 'Tầng ' + f, floor: String(f), codes });
     }
-    Object.keys(state.perFloor).forEach(k => { if (!rows.some(r => r.key === k)) delete state.perFloor[k]; });
-    body.innerHTML = rows.map(r => {
-        let rangeText = '—';
-        if (r.floor) {
-            const start = state.roomNumbering === 'sequential'
-                ? Object.entries(state.perFloor).filter(([k,_]) => k.startsWith('f') && parseInt(k.slice(1)) < r.floor).reduce((s,[,v]) => s+v, 0) + state.firstRoomNo
-                : (r.floor * 100 + 1);
-            rangeText = `${start} đến ${start + state.perFloor[r.key] - 1}`;
-        }
-        return `<tr>
-            <td class="cell-strong">${r.label}</td>
-            <td class="cell-muted">${rangeText}</td>
-            <td style="text-align:right"><input type="number" min="1" max="50" value="${state.perFloor[r.key]}" data-floor="${r.key}" class="field__input" style="width:100px;text-align:right"/></td>
-        </tr>`;
-    }).join('');
+    return groups;
+}
+
+function renderFloorConfig() {
+    for (const extra of state.extraFloors) if (state.perFloor[extra] === undefined) state.perFloor[extra] = 1;
+    for (let f = 1; f <= state.floors; f++) if (state.perFloor['f' + f] === undefined) state.perFloor['f' + f] = 5;
+    const groups = computeRooms();
+    Object.keys(state.perFloor).forEach(k => { if (!groups.some(g => g.key === k)) delete state.perFloor[k]; });
+    const body = document.getElementById('floorConfigBody');
+    body.innerHTML = groups.map(g => `<tr>
+            <td class="cell-strong">${AG.esc(g.label)}</td>
+            <td class="cell-muted">${g.codes.length ? AG.esc(g.codes[0] + (g.codes.length > 1 ? ' đến ' + g.codes.at(-1) : '')) : '—'}</td>
+            <td style="text-align:right"><input type="number" min="0" max="50" value="${state.perFloor[g.key]}" data-floor="${AG.esc(g.key)}" class="field__input" style="width:100px;text-align:right"/></td>
+        </tr>`).join('');
     body.querySelectorAll('input[data-floor]').forEach(inp => inp.addEventListener('input', (e) => {
-        state.perFloor[e.target.dataset.floor] = parseInt(e.target.value) || 1; renderPreview();
+        state.perFloor[e.target.dataset.floor] = Math.min(50, Math.max(0, parseInt(e.target.value) || 0));
+        renderPreview();
+        // cập nhật cột khoảng số phòng mà không vẽ lại input đang gõ
+        const groups = computeRooms();
+        body.querySelectorAll('tr').forEach((tr, i) => {
+            const g = groups[i]; if (!g) return;
+            tr.cells[1].textContent = g.codes.length ? g.codes[0] + (g.codes.length > 1 ? ' đến ' + g.codes.at(-1) : '') : '—';
+        });
     }));
 }
 
 function renderPreview() {
-    const parts = []; let total = 0; let runningNo = state.firstRoomNo;
-    for (const extra of state.extraFloors) {
-        const count = state.perFloor[extra] || 1; total += count;
-        const rooms = [];
-        for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${extra.toUpperCase()}${i+1}</span>`);
-        parts.push(`<div class="floor-row"><div class="floor-row__title">Tầng ${extra}</div><div class="floor-row__rooms">${rooms.join('')}</div></div>`);
-    }
-    for (let f = 1; f <= state.floors; f++) {
-        const count = state.perFloor['f'+f] || 0; total += count;
-        const rooms = [];
-        if (state.roomNumbering === 'by_floor') {
-            const start = f * 100 + 1;
-            for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${start + i}</span>`);
-        } else if (state.roomNumbering === 'sequential') {
-            for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${runningNo++}</span>`);
-        } else {
-            const letter = String.fromCharCode(64 + f);
-            for (let i = 0; i < count; i++) rooms.push(`<span class="room-chip">${letter}${i+1}</span>`);
-        }
-        parts.push(`<div class="floor-row"><div class="floor-row__title">Tầng ${f}</div><div class="floor-row__rooms">${rooms.join('')}</div></div>`);
-    }
-    document.getElementById('previewBody').innerHTML = parts.join('');
+    const groups = computeRooms();
+    const total = groups.reduce((s, g) => s + g.codes.length, 0);
+    document.getElementById('previewBody').innerHTML = groups.map(g => `
+        <div class="floor-row"><div class="floor-row__title">${AG.esc(g.label)}</div>
+        <div class="floor-row__rooms">${g.codes.map(c => `<span class="room-chip">${AG.esc(c)}</span>`).join('')}</div></div>`).join('');
     document.getElementById('totalRooms').textContent = total;
+}
+
+function numOrNull(v) { return v === '' || v === null || v === undefined ? null : Number(v); }
+
+async function loadForEdit() {
+    try {
+        const { data: b } = await AG.api('/buildings/' + encodeURIComponent(EDIT_ID));
+        document.title = 'Sửa toà nhà — AG^House.vn';
+        document.getElementById('formTitle').textContent = 'Sửa toà nhà ' + b.name;
+        document.getElementById('formSub').textContent = `${b.rooms.length} phòng · thêm/sửa/xoá phòng ở trang Phòng.`;
+        document.querySelectorAll('[data-create-only]').forEach(el => el.style.display = 'none');
+        document.getElementById('priceHint').style.display = '';
+        const link = document.getElementById('roomsLink');
+        link.href = 'rooms.html?building_id=' + encodeURIComponent(b.id); link.style.display = '';
+        const el = document.getElementById('buildingForm').elements;
+        ['name', 'code', 'address', 'status', 'default_price', 'default_area', 'elec_price', 'water_mode', 'water_price']
+            .forEach(k => { if (b[k] !== undefined && b[k] !== null && el[k]) el[k].value = b[k]; });
+        if (el.owner_id && b.owner_id) el.owner_id.value = b.owner_id;
+        document.getElementById('waterMode').dispatchEvent(new Event('change'));
+    } catch (err) {
+        AG.toast(err.error?.message || 'Không tải được toà nhà', 'error');
+        setTimeout(() => location.href = 'buildings.html', 1200);
+    }
 }
 
 document.getElementById('buildingForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    const data = Object.fromEntries(fd);
-    const roomsBulk = [];
-    for (const extra of state.extraFloors)
-        roomsBulk.push({ floor: extra, rooms_per_floor: state.perFloor[extra] || 1 });
-    for (let f = 1; f <= state.floors; f++) {
-        const count = state.perFloor['f'+f];
-        if (count) {
-            const start = data.room_numbering === 'by_floor' ? f * 100 + 1 : null;
-            roomsBulk.push({ floor: String(f), rooms_per_floor: count, start_number: start });
-        }
-    }
+    const data = Object.fromEntries(new FormData(e.target));
+    const payload = {
+        code: data.code.trim(), name: data.name.trim(), address: data.address.trim(),
+        owner_id: Number(data.owner_id) || 1, status: data.status,
+        default_area: numOrNull(data.default_area), default_price: numOrNull(data.default_price),
+        elec_price: numOrNull(data.elec_price), water_mode: data.water_mode, water_price: numOrNull(data.water_price),
+    };
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true;
     try {
-        await AG.api('/buildings', { method: 'POST', body: {
-            code: data.code, name: data.name, address: data.address,
-            owner_id: 1, floors: state.floors, room_numbering: state.roomNumbering,
-            default_area: data.default_area ? parseFloat(data.default_area) : null,
-            default_price: data.default_price ? parseInt(data.default_price) : null,
-            status: data.status, rooms_bulk: roomsBulk,
-        }});
-        AG.toast('Đã tạo toà nhà', 'success');
+        if (EDIT_ID) {
+            await AG.api('/buildings/' + encodeURIComponent(EDIT_ID), { method: 'PUT', body: payload });
+            AG.toast('Đã lưu toà nhà', 'success');
+        } else {
+            const groups = computeRooms();
+            const rooms = groups.flatMap(g => g.codes.map(code => ({ code, floor: g.floor })));
+            if (!rooms.length) { btn.disabled = false; return AG.toast('Toà nhà cần ít nhất 1 phòng', 'error'); }
+            const dup = rooms.map(r => r.code).find((c, i, a) => a.indexOf(c) !== i);
+            if (dup) { btn.disabled = false; return AG.toast(`Số phòng ${dup} bị trùng`, 'error'); }
+            await AG.api('/buildings', { method: 'POST', body: {
+                ...payload, floors: state.floors, room_numbering: state.roomNumbering, rooms,
+            }});
+            AG.toast(`Đã tạo toà nhà với ${rooms.length} phòng`, 'success');
+        }
         setTimeout(() => location.href = 'buildings.html', 800);
-    } catch(err) { AG.toast(err.error?.message || 'Lỗi tạo', 'error'); }
+    } catch (err) {
+        btn.disabled = false;
+        AG.toast(err.error?.message || 'Lỗi lưu toà nhà', 'error');
+    }
 });
 
-renderFloorConfig(); renderPreview();
+if (EDIT_ID) loadForEdit();
+else { renderFloorConfig(); renderPreview(); }
 </script>
 </body></html>

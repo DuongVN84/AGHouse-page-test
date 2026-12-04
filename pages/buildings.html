@@ -46,13 +46,14 @@ async function load(q = '') {
         const occ = (b.rooms || []).filter(r => r.status === 'occupied').length;
         const rate = rooms ? Math.round(occ * 100 / rooms) : 0;
         return `<tr>
-            <td class="cell-strong">${AG.esc(b.name)}</td>
+            <td class="cell-strong"><a href="rooms.html?building_id=${encodeURIComponent(b.id)}" style="color:inherit">${AG.esc(b.name)}</a></td>
             <td class="cell-muted">${AG.esc(b.address)}</td>
             <td>${AG.esc(b.floors)}</td>
             <td>${rooms}</td>
             <td><span class="pill ${rate>=70?'pill--green':rate>=30?'pill--amber':'pill--grey'}">${occ}/${rooms} (${rate}%)</span></td>
-            <td>${AG.fmt.num(elecPrice)} ₫/kWh</td>
+            <td>${AG.fmt.num(b.elec_price ?? elecPrice)} ₫/kWh</td>
             <td><div class="row-act">
+                <button title="Danh sách phòng" onclick="location.href='rooms.html?building_id=${encodeURIComponent(b.id)}'">🚪</button>
                 <button title="Sửa" onclick="location.href='building-form.html?id=${encodeURIComponent(b.id)}'">✎</button>
                 <button class="danger" onclick="del('${AG.esc(b.id)}')" title="Xoá">🗑</button>
             </div></td>

@@ -23,14 +23,23 @@ Every page loads three scripts in this exact order, and the order matters:
 
 1. `assets/mock-db.js` — defines `window.MockDB` and seeds `localStorage` on first load.
 2. `assets/aghouse.js` — defines `window.AG` (`api`, `fmt.vnd/num/date/short`, `toast`, `openModal/closeModal`, `qs`). `AG.api` just delegates to `MockDB.api`.
-3. `assets/layout.js` — on DOM ready, takes the page's whole `document.body.innerHTML` and re-renders it inside `.app > aside.sidebar + main > header.topbar + section.content`. The active menu item comes from `<body data-active="...">`, and items are hidden when `MockDB.can(moduleId, 'view')` is false.
+3. `assets/layout.js` — runs immediately (not on DOMContentLoaded). It builds `.app > aside.sidebar + main > header.topbar + section.content` and **moves** the page's existing body nodes into `.content`. The active menu item comes from `<body data-active="...">`, and items are hidden when `MockDB.can(moduleId, 'view')` is false.
 
 Then an inline `<script>` at the bottom of the page calls `AG.api(...)` and renders tables and cards with template strings into `innerHTML`.
 
-Consequences of the layout re-wrap:
+Notes on the layout:
 
-- Any DOM listeners attached before `layout.js` runs are lost. Attach listeners in the inline script that comes after it.
+- Never go back to `document.body.innerHTML = ...` re-wrapping, or to deferring the render. Either one destroys every listener the page's inline script attaches with `addEventListener`, and forms, tabs and search then silently stop working.
 - Pages under `pages/` use `../assets/...` paths. `layout.js` works out its link prefix (`BASE`) by checking whether the URL contains `/pages/`.
+
+## Testing
+
+There is no test suite. You can drive the pages with headless Chrome:
+
+1. Write a harness HTML in the scratchpad that loads the page in an `<iframe>` and interacts with it through `iframe.contentWindow`.
+2. Run `chrome.exe --headless=new --allow-file-access-from-files --user-data-dir=<tmp> --virtual-time-budget=20000 --dump-dom file:///<harness>.html` and read the results that the harness writes into the DOM.
+
+Node and Python are not installed on this machine.
 
 ### The fake backend (`assets/mock-db.js`)
 
