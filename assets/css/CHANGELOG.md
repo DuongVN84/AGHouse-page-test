@@ -11,6 +11,10 @@ Quy ước số phiên bản: `X.0.0` thiết kế lại / đổi bảng màu ·
 
 <!-- releases -->
 
+## [2.1.0] - 2026-12-05
+- Thêm khối Kiểm tra hoá đơn: cửa sổ rộng (.modal__dialog--wide), khung ảnh hoá đơn, danh sách kiểm tra theo mức lỗi/cảnh báo/thông tin, khối "Hoá đơn được lưu ở đâu"
+
+
 ## [2.0.1] - 2026-12-04
 - Giảm cường độ hạt nhiễu & lỗ rỗ bê tông cho dễ đọc; nền trang dùng bê tông rất nhẹ (--wash-page); sơn tiêu đề bảng liền một dải trên cả hàng thead
 

@@ -88,6 +88,18 @@ Node and Python are not installed on this machine.
 - Auth guard: `currentUser()` returns `null` when logged out, and `layout.js` then redirects to `login.html` before rendering.
 - Invoice generation (`/invoices/generate`) works out electricity and water from `utility_readings` for that month, using prices from `settings`. Vehicle parking fees go into `subtotal_service`. A room with no meter readings gets 0 for electricity, and the route reports how many rooms that was in `missing_readings`.
 
+### Invoice review & image export
+
+- `GET /invoices/:id` (`invoiceDetail()` in `mock-db.js`) returns the invoice with its room, building, tenant, contract and meter reading, the printable `lines`, and the automatic `checks` (`error | warning | info`). All review rules live there.
+- `POST /invoices/:id/review` records `reviewed_at`, `reviewed_by`, `review_result` and `review_total`. It refuses an invoice that still has errors unless `accept_errors` is true.
+- `POST /invoices/:id/send` is refused until the review is valid, meaning `review_total === total`. Changing the total after review forces a re-review.
+- `assets/invoice-render.js` draws the invoice with the Canvas 2D API (no libraries) as a 1640px-wide PNG, with a "BẢN NHÁP" watermark until reviewed.
+  - It stores a copy in IndexedDB (`aghouse_files` › `invoice_images`, keyed by invoice id).
+  - `POST /invoices/:id/image` records `image_file` and `image_saved_at`.
+- UI: the review modal on `pages/invoices.html` (deep link `?review=<id>`) and the standalone view at `pages/invoice-view.html?id=<id>`.
+- Buildings carry `bank_info`, imported from the "Số TK" lines in Excel and printed on invoices. Bump `MasterImport.VERSION` whenever import logic changes; this forces a reseed.
+- Headless testing caveat: under `--virtual-time-budget`, IndexedDB never resolves. Test IndexedDB in real time instead: start Chrome with `--remote-debugging-port`, have the harness write its results into `document.title`, and poll `http://127.0.0.1:<port>/json/list`.
+
 ### Rendering user data
 
 Always pass user-entered values through `AG.esc()` before putting them into `innerHTML` or a template string. All pages do this now, so keep the pattern on new pages.

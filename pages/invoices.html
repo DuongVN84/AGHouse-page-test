@@ -13,28 +13,66 @@
 <div class="table-wrap" id="tableWrap">
     <div class="table-toolbar">
         <div class="tabs">
-            <button class="tab is-on">Tất cả <span class="tab__count" id="cntAll">0</span></button>
+            <button class="tab is-on" data-f="all">Tất cả <span class="tab__count" id="cnt-all">0</span></button>
+            <button class="tab" data-f="unchecked">Chưa kiểm tra <span class="tab__count" id="cnt-unchecked">0</span></button>
+            <button class="tab" data-f="checked">Đã kiểm tra <span class="tab__count" id="cnt-checked">0</span></button>
         </div>
-        <div style="display:flex;gap:8px;margin-left:auto">
+        <div class="search-mini" style="max-width:220px"><input type="text" id="searchInput" placeholder="Phòng, khách, mã HĐ..."/></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn--secondary" id="reviewNextBtn">🔍 Kiểm tra lần lượt</button>
             <button class="btn btn--ghost" onclick="location.href='utilities.html'">⚡ Ghi điện nước</button>
             <button id="genBtn" class="btn btn--primary">🧾 Tạo hoá đơn tháng</button>
         </div>
     </div>
     <table class="data">
-        <thead><tr><th>Số HĐ</th><th>Phòng</th><th>Khách</th>
+        <thead><tr><th>Số HĐ</th><th>Toà / Phòng</th><th>Khách</th>
             <th>Tiền phòng</th><th>Điện nước</th><th>Phí khác</th><th>Tổng</th>
-            <th>Trạng thái</th><th></th></tr></thead>
-        <tbody id="tbody"><tr><td colspan="9" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+            <th>Kiểm tra</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="10" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
     </table>
 </div>
 <div id="emptyState" style="display:none">
     <div class="empty-state" style="padding:80px 20px">
         <div style="font-size:72px">🧾</div>
         <div class="empty-state__title" style="font-size:18px">Chưa có hoá đơn <span id="emptyMonth"></span></div>
-        <div id="emptyMeta" style="margin-top:6px">0 phòng đang thuê. Điện nước đã ghi 0 phòng.</div>
         <div style="margin-top:24px;display:flex;gap:10px;justify-content:center">
             <button class="btn btn--ghost" onclick="location.href='utilities.html'">⚡ Ghi điện nước</button>
             <button class="btn btn--primary" onclick="generateInvoices()">🧾 Tạo hoá đơn tháng</button>
+        </div>
+    </div>
+</div>
+
+<!-- Cửa sổ kiểm tra hoá đơn -->
+<div class="modal" id="reviewModal">
+    <div class="modal__dialog modal__dialog--wide">
+        <div class="modal__head">
+            <h3 id="rvTitle">Kiểm tra hoá đơn</h3>
+            <div style="display:flex;gap:6px;align-items:center">
+                <span class="cell-muted" id="rvPos" style="font-size:12px"></span>
+                <button class="btn btn--ghost" type="button" id="rvPrev" title="Hoá đơn trước">◀</button>
+                <button class="btn btn--ghost" type="button" id="rvNext" title="Hoá đơn sau">▶</button>
+                <button class="modal__close" type="button" onclick="closeReview()">×</button>
+            </div>
+        </div>
+        <div class="review-grid">
+            <div class="review-image" id="rvImageBox"><div class="cell-muted" style="padding:40px;text-align:center">Đang vẽ hoá đơn…</div></div>
+            <div class="review-side">
+                <div class="review-status" id="rvStatus"></div>
+                <h4 class="review-side__title">Kết quả kiểm tra tự động</h4>
+                <ul class="check-list" id="rvChecks"></ul>
+                <label class="field" style="margin-top:12px">
+                    <span class="field__label">Ghi chú kiểm tra (tuỳ chọn)</span>
+                    <input class="field__input" id="rvNote" placeholder="VD: đã gọi xác nhận số điện với khách"/>
+                </label>
+                <div class="review-actions">
+                    <button class="btn btn--primary" type="button" id="rvApprove">✓ Xác nhận đã kiểm tra</button>
+                    <button class="btn btn--ghost" type="button" id="rvDownload">⬇ Tải ảnh PNG</button>
+                    <button class="btn btn--secondary" type="button" id="rvSend">📤 Gửi khách</button>
+                    <button class="btn btn--ghost" type="button" id="rvCopyLink">🔗 Copy link hoá đơn</button>
+                </div>
+                <h4 class="review-side__title">Hoá đơn được lưu ở đâu</h4>
+                <div class="store-info" id="rvStore"></div>
+            </div>
         </div>
     </div>
 </div>
@@ -43,61 +81,204 @@
 <script src="../assets/master-import.js"></script>
 <script src="../assets/mock-db.js"></script>
 <script src="../assets/aghouse.js"></script>
+<script src="../assets/invoice-render.js"></script>
 <script src="../assets/layout.js"></script>
 <script>
 let currentMonth = new Date().getMonth() + 1, currentYear = new Date().getFullYear();
+let rows = [], filter = 'all', rvIndex = -1, rvList = [], rvDetail = null, rvBlob = null, rvUrl = null;
 const now = new Date();
 document.getElementById('monthSel').innerHTML = [-2,-1,0,1].map(delta => {
     const d = new Date(now.getFullYear(), now.getMonth() + delta, 1);
-    const sel = delta === 0 ? 'selected' : '';
-    return `<option value="${d.getMonth()+1}-${d.getFullYear()}" ${sel}>Tháng ${d.getMonth()+1}/${d.getFullYear()}</option>`;
+    return `<option value="${d.getMonth()+1}-${d.getFullYear()}" ${delta === 0 ? 'selected' : ''}>Tháng ${d.getMonth()+1}/${d.getFullYear()}</option>`;
 }).join('');
+
+const reviewValid = i => !!i.reviewed_at && Number(i.review_total) === Number(i.total);
+const STATUS = {draft:['Nháp','pill--grey'], sent:['Đã gửi','pill--blue'], partial:['Đang thu','pill--amber'],
+    paid:['Đã thu','pill--green'], overdue:['Quá hạn','pill--red'], cancelled:['Đã huỷ','pill--grey']};
+function reviewPill(i) {
+    if (reviewValid(i)) return `<span class="pill pill--green" title="${AG.esc(i.reviewed_by || '')} · ${AG.esc(AG.fmt.date(i.reviewed_at))}">✓ Đã KT</span>`;
+    if (i.reviewed_at) return '<span class="pill pill--amber">Cần KT lại</span>';
+    return '<span class="pill pill--grey">Chưa KT</span>';
+}
 
 async function load() {
     const { data } = await AG.api(`/invoices?month=${currentMonth}&year=${currentYear}`);
-    const rows = data.data || data;
-    document.getElementById('cntAll').textContent = rows.length;
+    rows = (data.data || data).sort((a, b) => String(a.building?.name || '').localeCompare(String(b.building?.name || ''), 'vi')
+        || String(a.room?.code || '').localeCompare(String(b.room?.code || ''), 'vi', { numeric: true }));
     document.getElementById('pageTitle').textContent = `Hoá đơn tháng ${currentMonth}/${currentYear}`;
-
-    const tbody = document.getElementById('tbody');
-    const empty = document.getElementById('emptyState');
-    const wrap = document.getElementById('tableWrap');
-
+    const empty = document.getElementById('emptyState'), wrap = document.getElementById('tableWrap');
     if (!rows.length) {
         wrap.style.display = 'none'; empty.style.display = 'block';
         document.getElementById('emptyMonth').textContent = `tháng ${currentMonth}/${currentYear}`;
-        document.getElementById('summary').textContent = `0 hoá đơn`;
+        document.getElementById('summary').textContent = '0 hoá đơn';
         return;
     }
     wrap.style.display = ''; empty.style.display = 'none';
+    const total = rows.reduce((s, r) => s + Number(r.total), 0), paid = rows.reduce((s, r) => s + Number(r.paid), 0);
+    const checked = rows.filter(reviewValid).length;
+    document.getElementById('summary').textContent =
+        `${rows.length} hoá đơn · Tổng ${AG.fmt.vnd(total)} · Đã thu ${AG.fmt.vnd(paid)} (${total ? Math.round(paid * 100 / total) : 0}%) · Đã kiểm tra ${checked}/${rows.length}`;
+    render();
+}
 
-    const total = rows.reduce((s,r) => s + Number(r.total), 0);
-    const paid = rows.reduce((s,r) => s + Number(r.paid), 0);
-    document.getElementById('summary').innerHTML = `
-        ${rows.length} hoá đơn · Tổng ${AG.fmt.vnd(total)} · Đã thu ${AG.fmt.vnd(paid)} (${Math.round(paid*100/total)}%)`;
-
-    tbody.innerHTML = rows.map(i => {
-        const sm = {draft:['Nháp','pill--grey'], sent:['Đã gửi','pill--blue'],
-            partial:['Đang thu','pill--amber'], paid:['Đã thu','pill--green'],
-            overdue:['Quá hạn','pill--red'], cancelled:['Đã huỷ','pill--grey']};
-        const [sl, cl] = sm[i.status] || ['—','pill--grey'];
+function visibleRows() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    return rows.filter(i => (filter === 'all' || (filter === 'checked') === reviewValid(i)) &&
+        (!q || [i.code, i.room?.code, i.tenant?.name, i.building?.name].join(' ').toLowerCase().includes(q)));
+}
+function render() {
+    document.getElementById('cnt-all').textContent = rows.length;
+    document.getElementById('cnt-checked').textContent = rows.filter(reviewValid).length;
+    document.getElementById('cnt-unchecked').textContent = rows.filter(i => !reviewValid(i)).length;
+    document.querySelectorAll('.tab[data-f]').forEach(t => t.classList.toggle('is-on', t.dataset.f === filter));
+    const list = visibleRows();
+    document.getElementById('tbody').innerHTML = list.length ? list.map(i => {
+        const [sl, cl] = STATUS[i.status] || ['—', 'pill--grey'];
         return `<tr>
             <td class="cell-strong" style="font-family:monospace;font-size:12px">${AG.esc(i.code)}</td>
-            <td>${AG.esc(i.room?.code || '—')}</td>
+            <td>${AG.esc(i.building?.name || '')} / <b>${AG.esc(i.room?.code || '—')}</b></td>
             <td>${AG.esc(i.tenant?.name || '—')}</td>
             <td>${AG.fmt.vnd(i.subtotal_rent)}</td>
             <td>${AG.fmt.vnd(Number(i.subtotal_elec) + Number(i.subtotal_water))}</td>
             <td>${AG.fmt.vnd(Number(i.subtotal_service) + Number(i.subtotal_other))}</td>
             <td class="cell-strong">${AG.fmt.vnd(i.total)}</td>
+            <td>${reviewPill(i)}</td>
             <td><span class="pill ${cl}">${sl}</span></td>
             <td><div class="row-act">
+                <button onclick="openReview('${AG.esc(i.id)}')" title="Kiểm tra / xem ảnh hoá đơn">🔍</button>
                 <button onclick="recordPay('${AG.esc(i.id)}', ${Number(i.total) - Number(i.paid)})" title="Ghi thu">💰</button>
-                <button onclick="sendInvoice('${AG.esc(i.id)}')" title="Gửi">📤</button>
+                <button onclick="sendInvoice('${AG.esc(i.id)}')" title="Gửi khách">📤</button>
             </div></td>
         </tr>`;
-    }).join('');
+    }).join('') : `<tr><td colspan="10"><div class="empty-state"><div class="empty-state__title">Không có hoá đơn phù hợp</div></div></td></tr>`;
 }
 
+/* ---------------- Kiểm tra hoá đơn ---------------- */
+async function openReview(id, msg) {
+    rvList = visibleRows().map(i => i.id);
+    if (!rvList.includes(id)) rvList = rows.map(i => i.id);
+    rvIndex = rvList.indexOf(id);
+    AG.openModal('reviewModal');
+    await showReview(msg);
+}
+function closeReview() { AG.closeModal('reviewModal'); if (rvUrl) URL.revokeObjectURL(rvUrl); rvUrl = null; load(); }
+
+async function showReview(msg) {
+    const id = rvList[rvIndex];
+    document.getElementById('rvPos').textContent = `${rvIndex + 1} / ${rvList.length}`;
+    document.getElementById('rvPrev').disabled = rvIndex <= 0;
+    document.getElementById('rvNext').disabled = rvIndex >= rvList.length - 1;
+    document.getElementById('rvNote').value = '';
+    const { data: d } = await AG.api('/invoices/' + encodeURIComponent(id));
+    rvDetail = d;
+    const inv = d.invoice;
+    document.getElementById('rvTitle').textContent = `Kiểm tra hoá đơn ${inv.code}`;
+
+    // Vẽ ảnh — đúng ảnh sẽ gửi cho khách
+    const canvas = InvoiceImage.render(d);
+    rvBlob = await InvoiceImage.toBlob(canvas);
+    if (rvUrl) URL.revokeObjectURL(rvUrl);
+    rvUrl = URL.createObjectURL(rvBlob);
+    document.getElementById('rvImageBox').innerHTML = `<img src="${rvUrl}" alt="Ảnh hoá đơn ${AG.esc(inv.code)}"/>`;
+
+    // Trạng thái
+    const errs = d.checks.filter(c => c.level === 'error').length, warns = d.checks.filter(c => c.level === 'warning').length;
+    document.getElementById('rvStatus').innerHTML = (msg ? `<div class="review-status__msg">${AG.esc(msg)}</div>` : '') + (inv.review_valid
+        ? `<span class="pill pill--green">✓ Đã kiểm tra</span> bởi <b>${AG.esc(inv.reviewed_by || '—')}</b> lúc ${AG.esc(new Date(inv.reviewed_at).toLocaleString('vi-VN'))}${inv.review_note ? `<div class="cell-muted">Ghi chú: ${AG.esc(inv.review_note)}</div>` : ''}`
+        : inv.reviewed_at ? '<span class="pill pill--amber">Cần kiểm tra lại</span> — tổng tiền đã thay đổi sau lần kiểm tra trước'
+        : '<span class="pill pill--grey">Chưa kiểm tra</span> — ảnh đang có dấu "BẢN NHÁP"');
+    const icon = { error: '⛔', warning: '⚠️', info: 'ℹ️' };
+    document.getElementById('rvChecks').innerHTML = d.checks.length ? d.checks.map(c => `
+        <li class="check-item check-item--${c.level}"><span>${icon[c.level]}</span>
+        <div><b>${AG.esc(c.field)}</b> — ${AG.esc(c.message)}</div></li>`).join('')
+        : '<li class="check-item check-item--ok"><span>✅</span><div>Không phát hiện vấn đề — nội dung hợp lệ</div></li>';
+    const approve = document.getElementById('rvApprove');
+    approve.textContent = inv.review_valid ? '✓ Kiểm tra lại' : errs ? `⚠ Xác nhận dù còn ${errs} lỗi` : '✓ Xác nhận đã kiểm tra';
+    approve.className = 'btn ' + (errs && !inv.review_valid ? 'btn--ghost' : 'btn--primary');
+    document.getElementById('rvSend').disabled = !inv.review_valid;
+    document.getElementById('rvSend').title = inv.review_valid ? 'Đánh dấu đã gửi cho khách' : 'Cần kiểm tra trước khi gửi';
+    renderStore(d);
+}
+
+async function renderStore(d) {
+    const inv = d.invoice;
+    let local = null;
+    try { local = await InvoiceStore.get(inv.id); } catch (_) {}
+    const link = invoiceLink(inv.id);
+    const fname = inv.image_file || InvoiceImage.fileName(d);
+    document.getElementById('rvStore').innerHTML = `
+        <div><b>1. File ảnh PNG</b> — ${inv.image_file
+            ? `đã tải <code>${AG.esc(inv.image_file)}</code> lúc ${AG.esc(new Date(inv.image_saved_at).toLocaleString('vi-VN'))} vào <b>thư mục Tải xuống</b> của trình duyệt (mặc định Windows: <code>C:\\Users\\&lt;tên máy&gt;\\Downloads\\${AG.esc(inv.image_file)}</code>)`
+            : `chưa tải. Bấm "⬇ Tải ảnh PNG" → lưu thành <code>${AG.esc(fname)}</code> trong thư mục Tải xuống`}.</div>
+        <div><b>2. Bản sao trong trình duyệt</b> — IndexedDB <code>${InvoiceStore.DB_NAME}</code> › <code>${InvoiceStore.STORE}</code>, khoá <code>${AG.esc(inv.id)}</code>:
+            ${local ? `có (${Math.round(local.blob.size / 1024)} KB, lưu ${AG.esc(new Date(local.saved_at).toLocaleString('vi-VN'))}) <a href="#" onclick="reDownload();return false">tải lại</a>` : 'chưa có'}.</div>
+        <div><b>3. Link xem hoá đơn</b> — <a href="${AG.esc(link)}" target="_blank" rel="noopener">${AG.esc(link)}</a><br>
+            <span class="cell-muted">Trang vẽ lại hoá đơn từ dữ liệu; cần đăng nhập, chỉ mở được trên trình duyệt có dữ liệu này.</span></div>
+        <div><b>4. Bản ghi hoá đơn</b> — localStorage <code>aghouse_mock:invoices</code> (id <code>${AG.esc(inv.id)}</code>): các trường
+            <code>reviewed_at</code>, <code>reviewed_by</code>, <code>review_result</code>, <code>image_file</code>, <code>image_saved_at</code>, <code>sent_at</code>.</div>`;
+}
+function invoiceLink(id) { return new URL('invoice-view.html?id=' + encodeURIComponent(id), location.href).href; }
+
+async function saveImage() {
+    const d = rvDetail, name = InvoiceImage.fileName(d);
+    InvoiceImage.download(rvBlob, name);
+    try { await InvoiceStore.save(d.invoice.id, rvBlob, { file_name: name, reviewed: d.invoice.review_valid }); } catch (e) { console.warn('IndexedDB:', e); }
+    await AG.api(`/invoices/${encodeURIComponent(d.invoice.id)}/image`, { method: 'POST', body: { image_file: name } });
+    return name;
+}
+async function reDownload() {
+    const local = await InvoiceStore.get(rvDetail.invoice.id);
+    if (local) InvoiceImage.download(local.blob, local.file_name || InvoiceImage.fileName(rvDetail));
+}
+
+document.getElementById('rvDownload').addEventListener('click', async () => {
+    const name = await saveImage();
+    AG.toast(`Đã tải ${name}` + (rvDetail.invoice.review_valid ? '' : ' (bản nháp)'), rvDetail.invoice.review_valid ? 'success' : '');
+    await showReview();
+});
+document.getElementById('rvApprove').addEventListener('click', async () => {
+    const d = rvDetail, errs = d.checks.filter(c => c.level === 'error');
+    let accept = false;
+    if (errs.length) {
+        if (!await AG.confirmAsync(`Hoá đơn còn ${errs.length} lỗi:\n- ${errs.map(e => e.message).join('\n- ')}\n\nVẫn xác nhận đã kiểm tra?`)) return;
+        accept = true;
+    }
+    try {
+        await AG.api(`/invoices/${encodeURIComponent(d.invoice.id)}/review`, { method: 'POST',
+            body: { accept_errors: accept, note: document.getElementById('rvNote').value.trim() } });
+        // Vẽ lại (bỏ dấu BẢN NHÁP, thêm dòng "Đã kiểm tra bởi…") rồi lưu bản sao vào trình duyệt
+        await showReview('Đã xác nhận kiểm tra. Ảnh đã được vẽ lại không còn dấu "BẢN NHÁP".');
+        try { await InvoiceStore.save(rvDetail.invoice.id, rvBlob, { file_name: InvoiceImage.fileName(rvDetail), reviewed: true }); await renderStore(rvDetail); } catch (_) {}
+        AG.toast('Đã kiểm tra hoá đơn', 'success');
+    } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
+});
+document.getElementById('rvSend').addEventListener('click', async () => {
+    try {
+        await AG.api(`/invoices/${encodeURIComponent(rvDetail.invoice.id)}/send`, { method: 'POST' });
+        AG.toast('Đã đánh dấu gửi khách (demo — gửi thật qua Zalo bằng ảnh PNG đã tải)', 'success');
+        await showReview();
+    } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
+});
+document.getElementById('rvCopyLink').addEventListener('click', async () => {
+    const link = invoiceLink(rvDetail.invoice.id);
+    try { await navigator.clipboard.writeText(link); AG.toast('Đã copy link hoá đơn', 'success'); }
+    catch (_) { prompt('Link hoá đơn:', link); }
+});
+document.getElementById('rvPrev').addEventListener('click', () => { if (rvIndex > 0) { rvIndex--; showReview(); } });
+document.getElementById('rvNext').addEventListener('click', () => { if (rvIndex < rvList.length - 1) { rvIndex++; showReview(); } });
+document.addEventListener('keydown', e => {
+    if (!document.getElementById('reviewModal').classList.contains('is-open')) return;
+    if (e.key === 'Escape') closeReview();
+    if (e.key === 'ArrowLeft' && e.target.tagName !== 'INPUT') document.getElementById('rvPrev').click();
+    if (e.key === 'ArrowRight' && e.target.tagName !== 'INPUT') document.getElementById('rvNext').click();
+});
+document.getElementById('reviewNextBtn').addEventListener('click', () => {
+    const next = rows.find(i => !reviewValid(i));
+    if (!next) return AG.toast('Tất cả hoá đơn tháng này đã được kiểm tra', 'success');
+    filter = 'unchecked'; render(); openReview(next.id);
+});
+
+/* ---------------- Khác ---------------- */
 async function generateInvoices() {
     const { data: bldData } = await AG.api('/buildings');
     const buildings = bldData.data || bldData;
@@ -114,17 +295,25 @@ async function recordPay(id, due) {
     const amount = prompt('Số tiền đã thu:', due);
     if (!amount) return;
     if (!(parseInt(amount) > 0)) return AG.toast('Số tiền không hợp lệ', 'error');
-    await AG.api(`/invoices/${id}/payments`, { method: 'POST', body: { amount: parseInt(amount), method: 'cash' } });
+    await AG.api(`/invoices/${encodeURIComponent(id)}/payments`, { method: 'POST', body: { amount: parseInt(amount), method: 'cash' } });
     AG.toast('Đã ghi nhận', 'success'); load();
 }
 async function sendInvoice(id) {
-    await AG.api(`/invoices/${id}/send`, { method: 'POST' });
-    AG.toast('Đã gửi (demo)', 'success'); load();
+    try {
+        await AG.api(`/invoices/${encodeURIComponent(id)}/send`, { method: 'POST' });
+        AG.toast('Đã đánh dấu gửi khách (demo)', 'success'); load();
+    } catch (err) {
+        if (err.error?.code === 'NOT_REVIEWED') openReview(id, err.error.message);
+        else AG.toast(err.error?.message || 'Lỗi', 'error');
+    }
 }
 document.getElementById('monthSel').addEventListener('change', e => {
     [currentMonth, currentYear] = e.target.value.split('-').map(Number); load();
 });
+document.querySelectorAll('.tab[data-f]').forEach(t => t.addEventListener('click', () => { filter = t.dataset.f; render(); }));
+document.getElementById('searchInput').addEventListener('input', () => { clearTimeout(window._t); window._t = setTimeout(render, 250); });
 document.getElementById('genBtn').addEventListener('click', generateInvoices);
-load();
+// Mở thẳng một hoá đơn: invoices.html?review=<id>
+load().then(() => { const id = AG.qs('review'); if (id && rows.some(r => String(r.id) === id)) openReview(id); });
 </script>
 </body></html>

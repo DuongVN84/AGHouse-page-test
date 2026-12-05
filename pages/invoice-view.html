@@ -1,0 +1,59 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Xem hoá đơn — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="invoices">
+<div class="crumb"><a href="invoices.html">← Hoá đơn</a></div>
+<div class="page-head">
+    <div><h1 id="title">Hoá đơn</h1><div class="sub" id="sub">Đang tải…</div></div>
+    <div class="page-head__actions">
+        <a class="btn btn--ghost" id="reviewLink">🔍 Mở trong trang kiểm tra</a>
+        <button class="btn btn--primary" id="dlBtn" disabled>⬇ Tải ảnh PNG</button>
+    </div>
+</div>
+<div class="review-grid">
+    <div class="review-image" id="imgBox"><div class="cell-muted" style="padding:40px;text-align:center">Đang vẽ hoá đơn…</div></div>
+    <div class="review-side">
+        <div class="review-status" id="status"></div>
+        <h4 class="review-side__title">Kết quả kiểm tra tự động</h4>
+        <ul class="check-list" id="checks"></ul>
+    </div>
+</div>
+
+<script src="../assets/master-raw.js"></script>
+<script src="../assets/master-import.js"></script>
+<script src="../assets/mock-db.js"></script>
+<script src="../assets/aghouse.js"></script>
+<script src="../assets/invoice-render.js"></script>
+<script src="../assets/layout.js"></script>
+<script>
+(async () => {
+    const id = AG.qs('id');
+    let d;
+    try { d = (await AG.api('/invoices/' + encodeURIComponent(id || ''))).data; }
+    catch (e) {
+        document.getElementById('sub').textContent = 'Không tìm thấy hoá đơn trên trình duyệt này. Hoá đơn lưu ở bộ nhớ trình duyệt (localStorage) nên link chỉ mở được trên máy đã có dữ liệu.';
+        document.getElementById('imgBox').innerHTML = '';
+        return;
+    }
+    const inv = d.invoice;
+    document.getElementById('title').textContent = `Hoá đơn ${inv.code}`;
+    document.getElementById('sub').textContent = `${d.building?.name || ''} / phòng ${d.room?.code || ''} · ${d.tenant?.name || ''} · tháng ${inv.month}/${inv.year} · ${AG.fmt.vnd(inv.total)}`;
+    document.getElementById('reviewLink').href = `invoices.html?review=${encodeURIComponent(inv.id)}`;
+    const canvas = InvoiceImage.render(d);
+    const blob = await InvoiceImage.toBlob(canvas);
+    document.getElementById('imgBox').innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="Ảnh hoá đơn ${AG.esc(inv.code)}"/>`;
+    const dl = document.getElementById('dlBtn');
+    dl.disabled = false;
+    dl.addEventListener('click', () => InvoiceImage.download(blob, InvoiceImage.fileName(d)));
+    document.getElementById('status').innerHTML = inv.review_valid
+        ? `<span class="pill pill--green">✓ Đã kiểm tra</span> bởi <b>${AG.esc(inv.reviewed_by || '—')}</b> lúc ${AG.esc(new Date(inv.reviewed_at).toLocaleString('vi-VN'))}`
+        : '<span class="pill pill--grey">Chưa kiểm tra</span> — ảnh có dấu "BẢN NHÁP"';
+    const icon = { error: '⛔', warning: '⚠️', info: 'ℹ️' };
+    document.getElementById('checks').innerHTML = d.checks.length
+        ? d.checks.map(c => `<li class="check-item check-item--${c.level}"><span>${icon[c.level]}</span><div><b>${AG.esc(c.field)}</b> — ${AG.esc(c.message)}</div></li>`).join('')
+        : '<li class="check-item check-item--ok"><span>✅</span><div>Không phát hiện vấn đề</div></li>';
+})();
+</script>
+</body></html>

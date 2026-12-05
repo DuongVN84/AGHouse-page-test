@@ -172,11 +172,13 @@
     }));
 
     // Thông tin chung từ sheet THONG TIN CAN HO
-    const info = { address: '', dueDay: null, elec: null, water: null, service: null, vehicle: null };
+    const info = { address: '', dueDay: null, elec: null, water: null, service: null, vehicle: null, bank: '' };
     (infoSheet?.rows || []).forEach(r => r.c.forEach(v => {
       const s = str(v);
       let m;
       if ((m = s.match(/^Địa chỉ\s*:\s*(.+)$/i))) info.address = m[1].trim();
+      // "Số TK: 1903 6001 8080 23 - Tên: DOI MINH TRI - NH: Techcombank" (lấy tài khoản đầu tiên — tài khoản in trên phiếu thu)
+      if (!info.bank && /^Số TK\s*:/i.test(s)) info.bank = s.replace(/\s+/g, ' ');
       if ((m = s.match(/ngày\s*(\d{1,2})\s*hàng tháng/i)) && /thanh toán/i.test(s)) info.dueDay = +m[1];
       if ((m = s.match(/Tiền điện là\s*:\s*([\d.,]+)/i))) info.elec = m[1];
       if ((m = s.match(/Tiền nước\s*:\s*([\d.,]+)/i))) info.water = num(m[1]);
@@ -193,7 +195,8 @@
         `THONG TIN CAN HO: "${info.address}" · DOANH THU: "${address}"`);
     }
 
-    const b = ctx.addBuilding(key, { address, payment_day: info.dueDay, source: file.file, period: `${pad(month)}/${year}` });
+    const b = ctx.addBuilding(key, { address, payment_day: info.dueDay, bank_info: info.bank, source: file.file, period: `${pad(month)}/${year}` });
+    if (!info.bank) R.add('warning', label, '', 'tài khoản nhận tiền', 'Sheet THONG TIN CAN HO không có dòng "Số TK" — hoá đơn sẽ thiếu thông tin chuyển khoản');
 
     // Dòng dữ liệu: từ dòng 6 đến trước dòng "TỔNG"
     const dataRows = [];
@@ -347,13 +350,23 @@
 
       // Địa chỉ từ mẫu "Hoá đơn in": dòng "CN ..." + dòng địa chỉ bắt đầu bằng số
       let address = '', branch = '';
+      const bank = { acc: '', name: '', bank: '' };
       (tpl?.rows || []).forEach(r => {
         const s = str(r.c[1]);
         if (/^CN\s/i.test(s)) branch = s.replace(/^CN\s+/i, '');
         else if (r.r <= 6 && /^\d+[\d/]*\s+\S/.test(s) && !address) address = s;
+        // Cột D: "Tên TK: …", "Số TK: …", "Ngân Hàng: …"
+        r.c.forEach(v => {
+          const t = str(v); let m;
+          if ((m = t.match(/^Tên TK\s*:\s*(.+)$/i))) bank.name = m[1].trim();
+          if ((m = t.match(/^Số TK\s*:\s*(.+)$/i))) bank.acc = m[1].trim();
+          if ((m = t.match(/^Ngân Hàng\s*:\s*(.+)$/i))) bank.bank = m[1].trim();
+        });
       });
-      const b = ctx.addBuilding(key, { address: address || branch, branch, source: `${file.file} › ${ct.name}`, period: `${pad(pm)}/${py}` });
+      const bankInfo = bank.acc ? `Số TK: ${bank.acc}${bank.name ? ' - Tên: ' + bank.name : ''}${bank.bank ? ' - NH: ' + bank.bank : ''}` : '';
+      const b = ctx.addBuilding(key, { address: address || branch, branch, bank_info: bankInfo, source: `${file.file} › ${ct.name}`, period: `${pad(pm)}/${py}` });
       if (!address) R.add('warning', label, '', 'địa chỉ', 'Mẫu "Hoá đơn in" không có dòng địa chỉ đầy đủ — tạm dùng tên chi nhánh', branch || '(trống)');
+      if (!bankInfo) R.add('warning', label, '', 'tài khoản nhận tiền', 'Mẫu "Hoá đơn in" không có "Số TK" — hoá đơn sẽ thiếu thông tin chuyển khoản');
 
       const col = {
         room: hm.find('phong'), name: hm.find('nguoi thue nha'), cccd: hm.find('cmnd'), phone: hm.find('sdt'),
@@ -517,7 +530,7 @@
         owner_id: 1, floors: new Set(b._rooms.map(r => r.floor).filter(f => /^\d+$/.test(f))).size || null,
         default_price: mode(occ.map(r => r.rent)), default_area: null,
         elec_price: elec, water_mode: 'person', water_price: water, service_fee: service,
-        payment_day: b.payment_day || null, status: 'active',
+        payment_day: b.payment_day || null, bank_info: b.bank_info || '', status: 'active',
         source: b.source, data_period: b.period, imported: true,
       };
       out.buildings.push(building);
@@ -630,5 +643,7 @@
     };
   }
 
-  global.MasterImport = { build, _test: { parseDate, parsePhone, cleanName, guessFloor } };
+  // Tăng VERSION khi đổi logic nhập → MockDB tự nạp lại dữ liệu (xem dataSource() trong mock-db.js)
+  // 2: thêm bank_info (tài khoản nhận tiền) cho toà nhà
+  global.MasterImport = { VERSION: 2, build, _test: { parseDate, parsePhone, cleanName, guessFloor } };
 })(window);

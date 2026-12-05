@@ -1,4 +1,4 @@
-/* AG^House.vn — style.css · version 2.0.1 · 2026-12-04 · Chủ đề "Vật liệu"
+/* AG^House.vn — style.css · version 2.1.0 · 2026-12-05 · Chủ đề "Vật liệu"
    Sơn hiệu ứng: CAM ĐẤT (terracotta) · BÊ TÔNG SÁNG (light concrete) · XANH LÁ (moss)
 
    File ĐANG DÙNG. Mọi bản đã phát hành nằm ở assets/css/versions/ (không sửa).
@@ -911,6 +911,61 @@ table.data a.cell-link, table.data td a { text-decoration-color: var(--accent-li
 .grid > .card--side { background: var(--wash-moss); border-color: var(--moss-200); }
 .grid > .card--side .card__sideTitle { color: var(--moss-800); }
 .grid > .card--main .card__sideTitle { color: var(--concrete-900); }
+
+/* ============================================================
+   11b. KIỂM TRA HOÁ ĐƠN (ảnh hoá đơn + danh sách kiểm tra)
+   ============================================================ */
+.modal__dialog--wide { max-width: 1180px; }
+.review-grid {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
+  gap: 20px; align-items: start;
+}
+.review-image {
+  background: var(--wash-concrete);
+  border: 1px solid var(--concrete-200);
+  border-radius: var(--r);
+  padding: 14px;
+  max-height: 72vh; overflow: auto;
+  box-shadow: inset 0 1px 3px rgba(52, 40, 30, .08);
+}
+.review-image img {
+  display: block; width: 100%; height: auto;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(52, 40, 30, .18);
+}
+.review-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.review-side__title {
+  font-size: 13px; text-transform: uppercase; letter-spacing: .4px;
+  color: var(--accent-strong); margin-top: 10px;
+}
+.review-status { font-size: 13.5px; line-height: 1.6; }
+.review-status__msg {
+  margin-bottom: 8px; padding: 8px 12px; border-radius: var(--r-sm);
+  background: var(--wash-terracotta); border: 1px solid var(--terra-200); color: var(--terra-900);
+}
+.check-list { display: flex; flex-direction: column; gap: 6px; }
+.check-item {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 9px 12px; border-radius: var(--r-sm);
+  font-size: 13px; line-height: 1.45;
+  border: 1px solid var(--border-soft); border-left-width: 4px;
+  background: #FFFFFF;
+}
+.check-item--error   { border-left-color: #A63A26; background: #FBEDEA; }
+.check-item--warning { border-left-color: var(--terra-500); background: var(--terra-50); }
+.check-item--info    { border-left-color: var(--concrete-400); background: var(--concrete-50); }
+.check-item--ok      { border-left-color: var(--moss-600); background: var(--moss-50); }
+.review-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.store-info {
+  display: flex; flex-direction: column; gap: 8px;
+  font-size: 12.5px; line-height: 1.55; color: var(--text-700);
+  padding: 12px; border-radius: var(--r-sm);
+  background: var(--wash-concrete); border: 1px solid var(--concrete-200);
+  word-break: break-word;
+}
+.store-info code { background: rgba(255, 255, 255, .7); padding: 0 4px; border-radius: 4px; }
+.store-info a { color: var(--terra-700); text-decoration: underline; }
+@media (max-width: 900px) { .review-grid { grid-template-columns: 1fr; } .review-image { max-height: none; } }
 
 /* ============================================================
    12. RESPONSIVE

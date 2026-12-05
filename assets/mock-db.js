@@ -14,7 +14,8 @@
   /* ---------- Master data từ Excel (assets/master-raw.js + master-import.js) ---------- */
   // Nguồn dữ liệu hiện tại: 'excel:<thời điểm export>' hoặc 'demo'
   function dataSource() {
-    return (global.AG_MASTER_RAW && global.MasterImport) ? 'excel:' + global.AG_MASTER_RAW.exported_at : 'demo';
+    return (global.AG_MASTER_RAW && global.MasterImport)
+      ? 'excel:' + global.AG_MASTER_RAW.exported_at + ':v' + (global.MasterImport.VERSION || 1) : 'demo';
   }
   function seedFromMaster() {
     let m;
@@ -269,6 +270,74 @@
       && x.code.toLowerCase() === code.toLowerCase() && (!current || String(x.id) !== String(current.id)));
     if (dup) throw { error: { code: 'DUPLICATE', message: `Phòng ${code} đã tồn tại trong toà này` } };
     return { code };
+  }
+
+  /* ---------- Hoá đơn: dữ liệu in + kiểm tra trước khi gửi ---------- */
+  const isReviewValid = (inv) => !!inv.reviewed_at && Number(inv.review_total) === Number(inv.total);
+  const vnd = (n) => (Number(n) || 0).toLocaleString('vi-VN') + ' ₫';
+
+  function invoiceDetail(id) {
+    const inv = get('invoices', id);
+    if (!inv) return null;
+    const room = all('rooms').find(r => String(r.id) === String(inv.room_id)) || null;
+    const building = all('buildings').find(b => String(b.id) === String(inv.building_id ?? room?.building_id)) || null;
+    const tenant = all('tenants').find(t => String(t.id) === String(inv.tenant_id)) || null;
+    const contract = all('contracts').find(c => String(c.id) === String(inv.contract_id)) || null;
+    const reading = all('utility_readings').find(x => String(x.room_id) === String(inv.room_id) && x.month == inv.month && x.year == inv.year) || null;
+    const settings = read('settings') || {};
+
+    // Dòng hoá đơn
+    const elecUsed = reading ? Math.max(0, Number(reading.elec_end) - Number(reading.elec_start)) : Number(inv.elec_used) || 0;
+    const elecPrice = elecUsed ? Math.round(Number(inv.subtotal_elec) / elecUsed) : (building?.elec_price ?? settings.default_elec_price ?? 0);
+    const persons = Number(inv.num_persons) || Number(reading?.num_persons) || Number(contract?.num_tenants) || 0;
+    const waterMeter = reading && reading.water_end != null && reading.water_start != null && (Number(reading.water_end) > 0);
+    const waterQty = waterMeter ? Math.max(0, Number(reading.water_end) - Number(reading.water_start)) : persons;
+    const lines = [
+      { label: 'Tiền phòng', unit: Number(inv.subtotal_rent) || 0, qty: 1, unitLabel: 'tháng', amount: Number(inv.subtotal_rent) || 0 },
+      { label: 'Điện', unit: elecPrice, qty: elecUsed, unitLabel: 'kWh', amount: Number(inv.subtotal_elec) || 0 },
+      { label: 'Nước', unit: waterQty ? Math.round(Number(inv.subtotal_water) / waterQty) : 0, qty: waterQty, unitLabel: waterMeter ? 'm³' : 'người', amount: Number(inv.subtotal_water) || 0 },
+      { label: 'Dịch vụ & gửi xe', unit: null, qty: null, unitLabel: '', amount: Number(inv.subtotal_service) || 0 },
+    ];
+    if (Number(inv.subtotal_other)) lines.push({ label: 'Khác' + (inv.other_note ? ': ' + inv.other_note : ''), unit: null, qty: null, unitLabel: '', amount: Number(inv.subtotal_other) });
+    if (Number(inv.discount)) lines.push({ label: 'Giảm trừ', unit: null, qty: null, unitLabel: '', amount: -Number(inv.discount) });
+
+    // Kiểm tra tự động
+    const checks = [];
+    const add = (level, field, message) => checks.push({ level, field, message });
+    const sum = lines.reduce((s, l) => s + l.amount, 0);
+    if (!tenant) add('error', 'Khách thuê', 'Không tìm thấy khách thuê của hoá đơn');
+    else {
+      if (tenant.name_missing || /^Khách phòng /.test(tenant.name)) add('error', 'Khách thuê', `Tên khách là tên tạm "${tenant.name}" — cập nhật tên thật trước khi gửi`);
+      if (!tenant.phone) add('warning', 'SĐT', 'Khách chưa có số điện thoại — không gửi được qua Zalo/SMS');
+    }
+    if (!room) add('error', 'Phòng', 'Không tìm thấy phòng');
+    if (!(Number(inv.total) > 0)) add('error', 'Tổng tiền', 'Tổng tiền bằng 0 hoặc âm');
+    if (Math.abs(sum - Number(inv.total)) >= 1) add('error', 'Tổng tiền', `Tổng hoá đơn ${vnd(inv.total)} ≠ cộng các khoản ${vnd(sum)} (lệch ${vnd(Number(inv.total) - sum)})`);
+    if (contract && Number(contract.rent) && Number(contract.rent) !== Number(inv.subtotal_rent))
+      add('warning', 'Tiền phòng', `Tiền phòng ${vnd(inv.subtotal_rent)} khác giá trong hợp đồng ${vnd(contract.rent)}`);
+    if (!reading) add('warning', 'Chỉ số điện', `Chưa ghi chỉ số điện nước tháng ${inv.month}/${inv.year} — không in được chỉ số cũ/mới`);
+    else {
+      if (Number(reading.elec_end) < Number(reading.elec_start)) add('error', 'Chỉ số điện', `Chỉ số mới (${reading.elec_end}) nhỏ hơn chỉ số cũ (${reading.elec_start})`);
+      if (!elecUsed) add('warning', 'Chỉ số điện', 'Tiêu thụ điện = 0 — kiểm tra lại chỉ số');
+    }
+    if (!Number(inv.subtotal_water)) add('warning', 'Nước', 'Tiền nước = 0');
+    if (contract?.end_date && contract.end_date < new Date().toISOString().slice(0, 10))
+      add('warning', 'Hợp đồng', `Hợp đồng đã hết hạn ${contract.end_date.split('-').reverse().join('/')} — nên gia hạn`);
+    if (!building?.bank_info) add('warning', 'Chuyển khoản', 'Toà nhà chưa có thông tin tài khoản nhận tiền — hoá đơn không có dòng chuyển khoản');
+    if (!building?.address) add('warning', 'Địa chỉ', 'Toà nhà chưa có địa chỉ');
+    if (Number(inv.paid) > Number(inv.total) && Number(inv.total) > 0)
+      add('warning', 'Thanh toán', `Đã thu ${vnd(inv.paid)} > tổng hoá đơn ${vnd(inv.total)} — thu dư ${vnd(Number(inv.paid) - Number(inv.total))}, kiểm tra lại (trả lại khách hoặc trừ tháng sau)`);
+    else if (Number(inv.paid) === Number(inv.total) && Number(inv.total) > 0) add('info', 'Thanh toán', 'Hoá đơn đã thu đủ — gửi khách chỉ để xác nhận');
+    else if (Number(inv.paid) > 0) add('info', 'Thanh toán', `Đã thu ${vnd(inv.paid)}, còn ${vnd(Number(inv.total) - Number(inv.paid))}`);
+    if (inv.reviewed_at && !isReviewValid(inv)) add('warning', 'Kiểm tra', 'Tổng tiền đã thay đổi sau lần kiểm tra trước — cần kiểm tra lại');
+
+    return {
+      invoice: { ...inv, review_valid: isReviewValid(inv) },
+      room, building, tenant, contract, reading, lines,
+      elec: reading ? { start: reading.elec_start, end: reading.elec_end, used: elecUsed, price: elecPrice } : null,
+      water: waterMeter ? { start: reading.water_start, end: reading.water_end, used: waterQty } : null,
+      checks,
+    };
   }
 
   /* ---------- API fake — mimic REST response shape ---------- */
@@ -621,8 +690,45 @@
       }
       return { data: { message: 'ok' } };
     }
+    // Chi tiết 1 hoá đơn + dữ liệu để in + kết quả kiểm tra tự động
+    if (base.match(/^\/invoices\/[\w-]+$/) && m === 'GET') {
+      const d = invoiceDetail(base.split('/')[2]);
+      if (!d) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy hoá đơn' } };
+      return { data: d };
+    }
+    // Ghi nhận đã kiểm tra (người kiểm tra, thời điểm, kết quả, tên file ảnh đã xuất)
+    if (base.match(/^\/invoices\/[\w-]+\/review$/) && m === 'POST') {
+      const id = base.split('/')[2];
+      const d = invoiceDetail(id);
+      if (!d) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy hoá đơn' } };
+      if (d.checks.some(c => c.level === 'error') && !body.accept_errors)
+        throw { error: { code: 'HAS_ERRORS', message: 'Hoá đơn còn lỗi — sửa dữ liệu hoặc xác nhận chấp nhận lỗi' } };
+      const u = currentUser();
+      const inv = update('invoices', id, {
+        reviewed_at: new Date().toISOString(), reviewed_by: u?.name || '', reviewed_by_id: u?.id ?? null,
+        review_result: d.checks.some(c => c.level === 'error') ? 'error_accepted' : d.checks.some(c => c.level === 'warning') ? 'warning' : 'ok',
+        review_note: body.note || '',
+        review_total: d.invoice.total,             // tổng tiền tại thời điểm duyệt — đổi sau đó thì phải duyệt lại
+        image_file: body.image_file || d.invoice.image_file || null,
+        image_saved_at: body.image_file ? new Date().toISOString() : (d.invoice.image_saved_at || null),
+      });
+      return { data: inv };
+    }
+    // Ghi nhận đã xuất ảnh (không đổi trạng thái kiểm tra)
+    if (base.match(/^\/invoices\/[\w-]+\/image$/) && m === 'POST') {
+      const inv = update('invoices', base.split('/')[2], { image_file: body.image_file, image_saved_at: new Date().toISOString() });
+      if (!inv) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy hoá đơn' } };
+      return { data: inv };
+    }
     if (base.match(/^\/invoices\/[\w-]+\/send$/)) {
-      update('invoices', base.split('/')[2], { status: 'sent' });
+      const id = base.split('/')[2];
+      const inv = get('invoices', id);
+      if (!inv) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy hoá đơn' } };
+      if (!isReviewValid(inv))
+        throw { error: { code: 'NOT_REVIEWED', message: inv.reviewed_at
+          ? 'Hoá đơn đã thay đổi sau khi kiểm tra — cần kiểm tra lại trước khi gửi'
+          : 'Hoá đơn chưa được kiểm tra — mở "Kiểm tra" trước khi gửi khách' } };
+      update('invoices', id, { status: inv.status === 'paid' || inv.status === 'partial' ? inv.status : 'sent', sent_at: new Date().toISOString() });
       return { data: { message: 'sent' } };
     }
 
