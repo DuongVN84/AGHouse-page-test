@@ -286,20 +286,38 @@
     const reading = all('utility_readings').find(x => String(x.room_id) === String(inv.room_id) && x.month == inv.month && x.year == inv.year) || null;
     const settings = read('settings') || {};
 
-    // Dòng hoá đơn
+    // Mẫu phiếu của toà (đọc từ Excel: PHIEU THU TIEN = mẫu A, "Hoá đơn in" = mẫu B)
+    const receipt = Object.assign({ template: 'A', title: 'PHIẾU THU TIỀN NHÀ' }, building?.receipt || {});
+    const L = Object.assign({ rent: 'Tiền phòng', elec: 'Điện', water: 'Nước', service: 'Phí dịch vụ', vehicle: 'Chỗ để xe', other: 'Khác:' }, receipt.labels || {});
+
+    // Các dòng của phiếu — đúng thứ tự trên mẫu Excel
     const elecUsed = reading ? Math.max(0, Number(reading.elec_end) - Number(reading.elec_start)) : Number(inv.elec_used) || 0;
-    const elecPrice = elecUsed ? Math.round(Number(inv.subtotal_elec) / elecUsed) : (building?.elec_price ?? settings.default_elec_price ?? 0);
+    const elecPrice = Number(inv.elec_price) || (elecUsed ? Math.round(Number(inv.subtotal_elec) / elecUsed) : (building?.elec_price ?? settings.default_elec_price ?? 0));
     const persons = Number(inv.num_persons) || Number(reading?.num_persons) || Number(contract?.num_tenants) || 0;
-    const waterMeter = reading && reading.water_end != null && reading.water_start != null && (Number(reading.water_end) > 0);
+    const waterMeter = !!reading && reading.water_end != null && reading.water_start != null && Number(reading.water_end) > 0;
     const waterQty = waterMeter ? Math.max(0, Number(reading.water_end) - Number(reading.water_start)) : persons;
+    const waterUnit = waterQty ? Math.round(Number(inv.subtotal_water) / waterQty) : Number(inv.water_unit) || 0;
+    // Hoá đơn cũ (trước khi tách xe) chỉ có subtotal_service = dịch vụ + xe
+    const vehAmt = Number(inv.subtotal_vehicle) || 0;
+    const vehCnt = Number(inv.vehicle_count) || 0;
+    const svcAmt = Number(inv.subtotal_service) || 0;
     const lines = [
-      { label: 'Tiền phòng', unit: Number(inv.subtotal_rent) || 0, qty: 1, unitLabel: 'tháng', amount: Number(inv.subtotal_rent) || 0 },
-      { label: 'Điện', unit: elecPrice, qty: elecUsed, unitLabel: 'kWh', amount: Number(inv.subtotal_elec) || 0 },
-      { label: 'Nước', unit: waterQty ? Math.round(Number(inv.subtotal_water) / waterQty) : 0, qty: waterQty, unitLabel: waterMeter ? 'm³' : 'người', amount: Number(inv.subtotal_water) || 0 },
-      { label: 'Dịch vụ & gửi xe', unit: null, qty: null, unitLabel: '', amount: Number(inv.subtotal_service) || 0 },
+      { key: 'rent', label: L.rent, unit: Number(inv.subtotal_rent) || 0, qty: 1, unitLabel: 'tháng', amount: Number(inv.subtotal_rent) || 0 },
+      { key: 'elec', label: L.elec, unit: elecPrice, qty: elecUsed, unitLabel: 'kWh', amount: Number(inv.subtotal_elec) || 0,
+        old: reading?.elec_start ?? null, new: reading?.elec_end ?? null },
+      { key: 'water', label: L.water, unit: waterUnit, qty: waterQty, unitLabel: waterMeter ? 'm³' : 'người', amount: Number(inv.subtotal_water) || 0,
+        old: waterMeter ? reading.water_start : null, new: waterMeter ? reading.water_end : null },
+      { key: 'service', label: L.service, unit: Number(inv.service_unit) || svcAmt, qty: svcAmt ? 1 : 0, unitLabel: '', amount: svcAmt },
+      { key: 'vehicle', label: L.vehicle, unit: Number(inv.vehicle_unit) || (vehCnt ? Math.round(vehAmt / vehCnt) : 0), qty: vehCnt, unitLabel: 'xe', amount: vehAmt },
+      { key: 'other', label: L.other + (inv.other_note ? ' ' + inv.other_note : ''), unit: null, qty: null, unitLabel: '', amount: Number(inv.subtotal_other) || 0 },
     ];
-    if (Number(inv.subtotal_other)) lines.push({ label: 'Khác' + (inv.other_note ? ': ' + inv.other_note : ''), unit: null, qty: null, unitLabel: '', amount: Number(inv.subtotal_other) });
-    if (Number(inv.discount)) lines.push({ label: 'Giảm trừ', unit: null, qty: null, unitLabel: '', amount: -Number(inv.discount) });
+    if (Number(inv.discount)) lines.push({ key: 'discount', label: 'Giảm trừ', unit: null, qty: null, unitLabel: '', amount: -Number(inv.discount) });
+
+    // Nội dung chuyển khoản theo đúng cú pháp của mẫu
+    const tag = (receipt.memo_pattern || '').match(/<(?:tại\s*)?([^<>]*?)>\s*<tháng>/i);
+    const memo = receipt.template === 'B'
+      ? `${tenant?.name || ''} thue phong ${room?.code || ''} ${tag ? tag[1].trim() : (building?.code || '')} T${inv.month}`.replace(/\s+/g, ' ').trim()
+      : `${room?.code || ''} ${building?.code || ''} T${inv.month}/${inv.year}`.trim();
 
     // Kiểm tra tự động
     const checks = [];
@@ -321,6 +339,11 @@
       if (!elecUsed) add('warning', 'Chỉ số điện', 'Tiêu thụ điện = 0 — kiểm tra lại chỉ số');
     }
     if (!Number(inv.subtotal_water)) add('warning', 'Nước', 'Tiền nước = 0');
+    if (vehAmt && vehCnt && Number(inv.vehicle_unit) && Number(inv.vehicle_unit) * vehCnt !== vehAmt)
+      add('warning', 'Gửi xe', `Tiền xe ${vnd(vehAmt)} ≠ ${vehCnt} xe × ${vnd(inv.vehicle_unit)}`);
+    if (vehAmt && !vehCnt) add('info', 'Gửi xe', 'Có tiền gửi xe nhưng không rõ số xe — phiếu không in số lượng');
+    if (Number(inv.subtotal_other) && !inv.other_note) add('warning', 'Khoản khác', `Có khoản khác ${vnd(inv.subtotal_other)} nhưng không ghi nội dung — khách sẽ không hiểu khoản này`);
+    if (!building?.receipt) add('info', 'Mẫu phiếu', 'Toà chưa có mẫu phiếu thu từ Excel — dùng mẫu mặc định');
     if (contract?.end_date && contract.end_date < new Date().toISOString().slice(0, 10))
       add('warning', 'Hợp đồng', `Hợp đồng đã hết hạn ${contract.end_date.split('-').reverse().join('/')} — nên gia hạn`);
     if (!building?.bank_info) add('warning', 'Chuyển khoản', 'Toà nhà chưa có thông tin tài khoản nhận tiền — hoá đơn không có dòng chuyển khoản');
@@ -333,7 +356,7 @@
 
     return {
       invoice: { ...inv, review_valid: isReviewValid(inv) },
-      room, building, tenant, contract, reading, lines,
+      room, building, tenant, contract, reading, lines, receipt, memo,
       elec: reading ? { start: reading.elec_start, end: reading.elec_end, used: elecUsed, price: elecPrice } : null,
       water: waterMeter ? { start: reading.water_start, end: reading.water_end, used: waterQty } : null,
       checks,
@@ -663,19 +686,21 @@
         const subWater = st.water_mode === 'meter'
           ? waterUsed * (Number(st.default_water_price_m3) || 0)
           : persons * (Number(st.default_water_price_person) || 0);
-        const subService = all('vehicles')
-          .filter(v => String(v.tenant_id) === String(c.tenant_id) && v.status !== 'inactive')
-          .reduce((s, v) => s + Number(v.monthly_fee || 0), 0);
+        const vehs = all('vehicles').filter(v => String(v.tenant_id) === String(c.tenant_id) && v.status !== 'inactive');
+        const subVehicle = vehs.reduce((s, v) => s + Number(v.monthly_fee || 0), 0);
+        const subService = Number(bld.service_fee) || 0;   // phí dịch vụ / quản lý của toà
         const rent = Number(c.rent) || 0;
-        const total = rent + subElec + subWater + subService;
+        const total = rent + subElec + subWater + subService + subVehicle;
+        const due = new Date(year, month - 1, Number(bld.payment_day) || dueDay);
         const inv = create('invoices', {
           code: 'INV' + year + String(month).padStart(2,'0') + '-' + uid('').slice(-6).toUpperCase(),
           type: 'monthly', contract_id: c.id, room_id: c.room_id, tenant_id: c.tenant_id,
           building_id, month, year,
-          elec_used: elecUsed, water_used: waterUsed, num_persons: persons,
+          elec_used: elecUsed, elec_price: elecPrice, water_used: waterUsed, num_persons: persons,
+          vehicle_count: vehs.length, vehicle_unit: vehs.length ? Math.round(subVehicle / vehs.length) : null, service_unit: subService || null,
           subtotal_rent: rent, subtotal_elec: subElec, subtotal_water: subWater,
-          subtotal_service: subService, subtotal_other: 0, discount: 0, total, paid: 0,
-          status: 'draft', due_date: new Date(year, month-1, dueDay).toISOString().slice(0,10),
+          subtotal_service: subService, subtotal_vehicle: subVehicle, subtotal_other: 0, discount: 0, total, paid: 0,
+          status: 'draft', due_date: `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`,
         });
         created.push(inv);
       });

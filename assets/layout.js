@@ -17,7 +17,7 @@
       v = localStorage.getItem('ag_css_version');
     } catch (_) {}
     if (!v || !/^\d+\.\d+\.\d+$/.test(v)) return;
-    const link = document.querySelector('link[rel="stylesheet"][href$="styles.css"]');
+    const link = document.querySelector('link[rel="stylesheet"][href*="assets/styles.css"]');
     if (!link) return;
     const original = link.getAttribute('href');
     link.addEventListener('error', () => {

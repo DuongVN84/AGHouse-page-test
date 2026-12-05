@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Xem hoá đơn — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612052127"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="invoices">
 <div class="crumb"><a href="invoices.html">← Hoá đơn</a></div>
@@ -21,12 +21,12 @@
     </div>
 </div>
 
-<script src="../assets/master-raw.js"></script>
-<script src="../assets/master-import.js"></script>
-<script src="../assets/mock-db.js"></script>
-<script src="../assets/aghouse.js"></script>
-<script src="../assets/invoice-render.js"></script>
-<script src="../assets/layout.js"></script>
+<script src="../assets/master-raw.js?v=202612052127"></script>
+<script src="../assets/master-import.js?v=202612052127"></script>
+<script src="../assets/mock-db.js?v=202612052127"></script>
+<script src="../assets/aghouse.js?v=202612052127"></script>
+<script src="../assets/invoice-render.js?v=202612052127"></script>
+<script src="../assets/layout.js?v=202612052127"></script>
 <script>
 (async () => {
     const id = AG.qs('id');
@@ -41,12 +41,19 @@
     document.getElementById('title').textContent = `Hoá đơn ${inv.code}`;
     document.getElementById('sub').textContent = `${d.building?.name || ''} / phòng ${d.room?.code || ''} · ${d.tenant?.name || ''} · tháng ${inv.month}/${inv.year} · ${AG.fmt.vnd(inv.total)}`;
     document.getElementById('reviewLink').href = `invoices.html?review=${encodeURIComponent(inv.id)}`;
-    const canvas = InvoiceImage.render(d);
-    const blob = await InvoiceImage.toBlob(canvas);
-    document.getElementById('imgBox').innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="Ảnh hoá đơn ${AG.esc(inv.code)}"/>`;
-    const dl = document.getElementById('dlBtn');
-    dl.disabled = false;
-    dl.addEventListener('click', () => InvoiceImage.download(blob, InvoiceImage.fileName(d)));
+    try {
+        const canvas = InvoiceImage.render(d);
+        const blob = await InvoiceImage.toBlob(canvas);
+        document.getElementById('imgBox').innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="Ảnh hoá đơn ${AG.esc(inv.code)}"/>`;
+        const dl = document.getElementById('dlBtn');
+        dl.disabled = false;
+        dl.addEventListener('click', () => InvoiceImage.download(blob, InvoiceImage.fileName(d)));
+    } catch (err) {
+        console.error(err);
+        document.getElementById('imgBox').innerHTML = `<div class="check-item check-item--error" style="margin:10px"><span>⛔</span><div>
+            <b>Không vẽ được ảnh hoá đơn.</b><br>${AG.esc(err?.message || String(err))}<br>
+            <span class="cell-muted">Nhấn Ctrl + F5 để tải lại bản mới nhất của website rồi thử lại.</span></div></div>`;
+    }
     document.getElementById('status').innerHTML = inv.review_valid
         ? `<span class="pill pill--green">✓ Đã kiểm tra</span> bởi <b>${AG.esc(inv.reviewed_by || '—')}</b> lúc ${AG.esc(new Date(inv.reviewed_at).toLocaleString('vi-VN'))}`
         : '<span class="pill pill--grey">Chưa kiểm tra</span> — ảnh có dấu "BẢN NHÁP"';

@@ -1,4 +1,4 @@
-/* AG^House.vn — style.css · version 2.1.0 · 2026-12-05 · Chủ đề "Vật liệu"
+/* AG^House.vn — style.css · version 2.1.1 · 2026-12-05 · Chủ đề "Vật liệu"
    Sơn hiệu ứng: CAM ĐẤT (terracotta) · BÊ TÔNG SÁNG (light concrete) · XANH LÁ (moss)
 
    File ĐANG DÙNG. Mọi bản đã phát hành nằm ở assets/css/versions/ (không sửa).
@@ -965,6 +965,17 @@ table.data a.cell-link, table.data td a { text-decoration-color: var(--accent-li
 }
 .store-info code { background: rgba(255, 255, 255, .7); padding: 0 4px; border-radius: 4px; }
 .store-info a { color: var(--terra-700); text-decoration: underline; }
+/* Bảng đối chiếu "Dữ liệu trên phiếu" */
+.field-table {
+  border: 1px solid var(--border-soft); border-radius: var(--r-sm);
+  background: #FFFFFF; overflow: hidden;
+}
+.field-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.field-table th, .field-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: top; text-align: left; }
+.field-table tr:last-child th, .field-table tr:last-child td { border-bottom: 0; }
+.field-table th { width: 32%; color: var(--text-700); font-weight: 600; background: var(--concrete-50); }
+.field-table td { color: var(--text-900); word-break: break-word; }
+.field-table td.cell-muted { width: 22%; font-size: 11.5px; }
 @media (max-width: 900px) { .review-grid { grid-template-columns: 1fr; } .review-image { max-height: none; } }
 
 /* ============================================================

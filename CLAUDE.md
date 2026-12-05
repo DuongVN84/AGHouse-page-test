@@ -98,6 +98,16 @@ Node and Python are not installed on this machine.
   - `POST /invoices/:id/image` records `image_file` and `image_saved_at`.
 - UI: the review modal on `pages/invoices.html` (deep link `?review=<id>`) and the standalone view at `pages/invoice-view.html?id=<id>`.
 - Buildings carry `bank_info`, imported from the "Số TK" lines in Excel and printed on invoices. Bump `MasterImport.VERSION` whenever import logic changes; this forces a reseed.
+- The invoice form follows each building's own Excel template, stored as `building.receipt`:
+  - Template A, "PHIẾU THU TIỀN NHÀ", comes from the sheet `PHIEU THU TIEN` and is parsed by `parseReceiptA`.
+  - Template B, "BIÊN LAI THU TIỀN PHÒNG", comes from the sheet `Hoá đơn in` and is parsed by `parseReceiptB`.
+  - The receipt holds the line labels (for example "Phí quản lý" or "Rác-vệ sinh-wifi"), the due note, the bank line, the memo note or pattern, and the footer lines.
+  - The receipt's bank account and due day win over the THONG TIN CAN HO sheet.
+- Vehicle fees are stored separately in `subtotal_vehicle` (with `vehicle_count` and `vehicle_unit`). `subtotal_service` holds only the service or management fee.
+
+### Browser cache
+
+GitHub Pages lets browsers cache JS and CSS for about 10 minutes, so a new HTML page can end up running against an old `mock-db.js`, and the failure is silent. Every page therefore references assets with `?v=<stamp>`. **Run `tools\bump-asset-version.ps1` before each commit that changes JS or CSS.** To test the deployed site for real, `cdp.ps1`-style DevTools driving works over https; file:// tests can't reproduce cache issues.
 - Headless testing caveat: under `--virtual-time-budget`, IndexedDB never resolves. Test IndexedDB in real time instead: start Chrome with `--remote-debugging-port`, have the harness write its results into `document.title`, and poll `http://127.0.0.1:<port>/json/list`.
 
 ### Rendering user data

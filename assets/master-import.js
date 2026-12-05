@@ -124,6 +124,71 @@
     return s || null;
   };
 
+  /* ================= Mẫu phiếu thu / biên lai (form hoá đơn của từng toà) =================
+     Mẫu A "PHIẾU THU TIỀN NHÀ - THÁNG mm/yyyy" (sheet PHIEU THU TIEN của file DOANH THU)
+     Mẫu B "BIÊN LAI THU TIỀN PHÒNG - KỲ yyyy-mm" (sheet "Hoá đơn in" của file Bill)
+     → building.receipt: cấu hình để vẽ hoá đơn đúng như mẫu Excel. */
+  const cellsOf = (rows) => rows.flatMap(r => r.c.map((v, i) => ({ r: r.r, i, s: str(v), row: r })));
+
+  function parseReceiptA(sheet) {
+    if (!sheet) return null;
+    const cells = cellsOf(sheet.rows);
+    const find = (re) => cells.find(x => re.test(x.s));
+    const rc = { template: 'A', title: 'PHIẾU THU TIỀN NHÀ' };
+    let m, x;
+    if ((x = find(/^(ĐỊA CHỈ CĂN HỘ|Địa chỉ)\s*:/i))) rc.address = x.s.replace(/^(ĐỊA CHỈ CĂN HỘ|Địa chỉ)\s*:\s*/i, '').trim();
+    rc.show_tenant = !!find(/^KH\s*:/i);
+    rc.water_meter_table = !!find(/^Số nước$/i);
+    // Tên các khoản theo STT 1..6 — chỉ trong bảng của phiếu đầu tiên (dưới dòng tiêu đề "STT | Dịch Vụ", cùng cột STT),
+    // tên khoản phải là chữ (tránh lấy nhầm số tiền / "KH: …" ở dòng PHÒNG SỐ)
+    const head = cells.find(y => /^STT$/i.test(y.s));
+    const label = (n) => {
+      if (!head) return '';
+      const c = cells.find(y => y.r > head.r && y.r <= head.r + 8 && y.i === head.i && y.s === String(n));
+      const t = c ? str(c.row.c[c.i + 1]) : '';
+      return t && !/^-?[\d.,]+$/.test(t) ? t : '';
+    };
+    rc.labels = { rent: label(1) || 'Tiền phòng', elec: label(2) || 'Điện', water: label(3) || 'Nước',
+                  service: label(4) || 'Phí dịch vụ', vehicle: label(5) || 'Chỗ để xe', other: (label(6) || 'Khác:').replace(/:.*/, ':') };
+    if ((x = find(/thanh toán trước ngày\s*\d+/i))) {
+      rc.due_note = x.s.replace(/^[•\s]+/, ''); m = x.s.match(/ngày\s*(\d{1,2})/i); rc.due_day = m ? +m[1] : null;
+    }
+    if ((x = find(/^Số TK\s*:/i))) rc.bank_line = x.s.replace(/\s+/g, ' ');
+    if ((x = find(/Chuyển khoản đến tài khoản/i))) rc.bank_intro = x.s.replace(/^[•\s]+/, '');
+    if ((x = find(/^Ghi nội dung chuyển tiền/i))) rc.memo_note = x.s;
+    if ((x = find(/^Tp\.?\s*Hồ Chí Minh/i))) rc.city = 'Tp.Hồ Chí Minh';
+    return rc;
+  }
+
+  function parseReceiptB(sheet) {
+    if (!sheet) return null;
+    const cells = cellsOf(sheet.rows);
+    const find = (re) => cells.find(x => re.test(x.s));
+    const rc = { template: 'B', title: 'BIÊN LAI THU TIỀN PHÒNG' };
+    let m, x;
+    if ((x = find(/^Công ty/i))) rc.company = x.s;
+    if ((x = find(/^CN\s/i))) rc.branch = x.s;
+    const addr = cells.find(y => y.r <= 6 && y.i <= 2 && /^\d+[\d/]*\s+\S/.test(y.s)); if (addr) rc.address = addr.s;
+    if ((x = find(/^(Mob|Tel)\s*:/i))) rc.phone = x.s.replace(/^(Mob|Tel)\s*:\s*/i, '').trim();
+    if ((x = find(/^Tên TK\s*:/i))) rc.bank_name = x.s.replace(/^Tên TK\s*:\s*/i, '').trim();
+    if ((x = find(/^Số TK\s*:/i))) rc.bank_acc = x.s.replace(/^Số TK\s*:\s*/i, '').trim();
+    if ((x = find(/^Ngân Hàng\s*:/i))) rc.bank_bank = x.s.replace(/^Ngân Hàng\s*:\s*/i, '').trim();
+    if ((x = find(/Ví Momo\s*:/i))) { m = x.s.match(/Ví Momo\s*:\s*(.+)$/i); rc.momo = m ? m[1].trim() : ''; }
+    if ((x = find(/^Nội dung\s*:/i))) {
+      rc.memo_pattern = x.s.replace(/^Nội dung\s*:\s*/i, '').trim();
+      const next = cells.find(y => y.r === x.r + 1 && /^</.test(y.s)); if (next) rc.memo_pattern += ' ' + next.s;
+    }
+    if ((x = find(/^Liên\s*\d/i))) rc.copy_note = x.s;
+    // Tên dòng phí dịch vụ trên biên lai ("Phí Dịch vụ" / "Dịch vụ:")
+    if ((x = find(/^Phí Dịch vụ\s*$/i) || find(/^Dịch vụ\s*:\s*$/i))) rc.labels = { service: x.s.replace(/[:\s]+$/, '') };
+    rc.labels = { rent: 'Tiền phòng', elec: 'Tiền điện', water: 'Tiền nước', service: 'Phí dịch vụ', vehicle: 'Phí gửi xe', other: 'Dịch vụ khác:', ...(rc.labels || {}) };
+    rc.footer = cells.filter(y => /^(Quý khách|Nếu có|Trân trọng)/i.test(y.s)).map(y => y.s);
+    if ((x = find(/trước ngày\s*\d+/i))) { m = x.s.match(/ngày\s*(\d{1,2})/i); rc.due_day = m ? +m[1] : null; }
+    if ((x = find(/thanh toán (trong vòng|trước ngày)/i))) rc.due_note = x.s;
+    rc.bank_line = rc.bank_acc ? `Số TK: ${rc.bank_acc}${rc.bank_name ? ' - Tên: ' + rc.bank_name : ''}${rc.bank_bank ? ' - NH: ' + rc.bank_bank : ''}` : '';
+    return rc;
+  }
+
   /* ================= Source 1: monthly revenue (DOANH THU) ================= */
   // Chỉ số cột (A=0) theo 3 bố cục
   const BASE = { room: 2, name: 3, phone: 4, persons: 6, vehicles: 7, start: 9, end: 10, rent: 11, deposit: 12,
@@ -140,7 +205,7 @@
     return 'A';
   }
 
-  function importMonthly(file, sheet, infoSheet, ctx) {
+  function importMonthly(file, sheet, infoSheet, receiptSheet, ctx) {
     const key = keyFromFile(file.file);
     const R = ctx.report;
     if (!key) { R.add('error', '', '', 'file', `Không xác định được toà nhà từ tên file "${file.file}" — bỏ qua`); return; }
@@ -186,17 +251,33 @@
       if ((m = s.match(/Tiền xe\s*:\s*([\d.,]+)/i))) info.vehicle = num(m[1]);
     }));
 
+    // Mẫu phiếu thu (sheet PHIEU THU TIEN) — nguồn ưu tiên cho thông tin in trên hoá đơn
+    const receipt = parseReceiptA(receiptSheet);
+    if (!receipt) R.add('warning', label, '', 'mẫu phiếu thu', 'Không có sheet PHIEU THU TIEN — hoá đơn dùng mẫu mặc định');
+
+    if (!address && receipt?.address) {
+      address = receipt.address;
+      R.add('info', label, '', 'địa chỉ', 'Sheet DOANH THU không có dòng "ĐỊA CHỈ CĂN HỘ" — lấy địa chỉ từ sheet PHIEU THU TIEN', address);
+    }
     if (!address) {
-      R.add('error', label, '', 'địa chỉ', 'Sheet DOANH THU không có dòng "ĐỊA CHỈ CĂN HỘ" — toà nhập với địa chỉ trống, cần bổ sung',
+      R.add('error', label, '', 'địa chỉ', 'Không có địa chỉ toà ở DOANH THU lẫn PHIEU THU TIEN — toà nhập với địa chỉ trống, cần bổ sung',
         info.address ? `THONG TIN CAN HO ghi: ${info.address}` : '');
     }
     if (info.address && address && norm(info.address).slice(0, 12) !== norm(address).slice(0, 12)) {
       R.add('warning', label, '', 'địa chỉ', 'Địa chỉ ở sheet THONG TIN CAN HO khác sheet DOANH THU (có thể copy từ file toà khác) — dùng địa chỉ ở DOANH THU',
         `THONG TIN CAN HO: "${info.address}" · DOANH THU: "${address}"`);
     }
+    // Tài khoản & hạn thanh toán: phiếu thu là cái khách nhìn thấy → ưu tiên phiếu thu
+    const bank = receipt?.bank_line || info.bank;
+    if (receipt?.bank_line && info.bank && norm(receipt.bank_line).replace(/\s/g, '') !== norm(info.bank).replace(/\s/g, ''))
+      R.add('warning', label, '', 'tài khoản nhận tiền', 'Tài khoản in trên PHIEU THU TIEN khác tài khoản đầu tiên ở THONG TIN CAN HO — dùng tài khoản trên phiếu thu',
+        `Phiếu thu: ${receipt.bank_line} · Thông tin: ${info.bank}`);
+    const dueDay = receipt?.due_day || info.dueDay;
+    if (receipt?.due_day && info.dueDay && receipt.due_day !== info.dueDay)
+      R.add('warning', label, '', 'hạn thanh toán', `Phiếu thu ghi hạn ngày ${receipt.due_day}, THONG TIN CAN HO ghi ngày ${info.dueDay} — dùng ngày ${receipt.due_day} trên phiếu thu`);
 
-    const b = ctx.addBuilding(key, { address, payment_day: info.dueDay, bank_info: info.bank, source: file.file, period: `${pad(month)}/${year}` });
-    if (!info.bank) R.add('warning', label, '', 'tài khoản nhận tiền', 'Sheet THONG TIN CAN HO không có dòng "Số TK" — hoá đơn sẽ thiếu thông tin chuyển khoản');
+    const b = ctx.addBuilding(key, { address, payment_day: dueDay, bank_info: bank, receipt, source: file.file, period: `${pad(month)}/${year}` });
+    if (!bank) R.add('warning', label, '', 'tài khoản nhận tiền', 'Không có dòng "Số TK" ở PHIEU THU TIEN và THONG TIN CAN HO — hoá đơn sẽ thiếu thông tin chuyển khoản');
 
     // Dòng dữ liệu: từ dòng 6 đến trước dòng "TỔNG"
     const dataRows = [];
@@ -294,10 +375,11 @@
       ctx.addOccupancy(b, {
         code, floor: guessFloor(code), rent, deposit: money(v(L.deposit)),
         tenant: cleanName(v(L.name), rawCode), phone: parsePhone(v(L.phone)), persons, vehCount, vehFee,
-        start: st, end: en, payment_day: info.dueDay,
+        start: st, end: en, payment_day: dueDay,
         reading: { elec_start: eOld, elec_end: eNew, water_start: waterMeter ? wOld : null, water_end: waterMeter ? wNew : null, num_persons: persons },
         invoice: { month, year, rent: rent || 0, elec: eAmt, water: wAmt, vehicle: vAmt, service: sAmt, other, other_note: oNote,
-                   total: total !== null ? total : calc, paid: paidRaw, elec_used: eUse, elec_price: ePrice, water_unit: wUnit },
+                   total: total !== null ? total : calc, paid: paidRaw, elec_used: eUse, elec_price: ePrice, water_unit: wUnit,
+                   vehicle_count: vAmt ? vehCount : 0, vehicle_unit: vAmt && vehCount ? Math.round(vAmt / vehCount) : null, service_unit: sAmt || null },
         prices: { elec: ePrice, water: waterMeter ? null : wUnit, service: sAmt || null },
       });
     }
@@ -364,7 +446,10 @@
         });
       });
       const bankInfo = bank.acc ? `Số TK: ${bank.acc}${bank.name ? ' - Tên: ' + bank.name : ''}${bank.bank ? ' - NH: ' + bank.bank : ''}` : '';
-      const b = ctx.addBuilding(key, { address: address || branch, branch, bank_info: bankInfo, source: `${file.file} › ${ct.name}`, period: `${pad(pm)}/${py}` });
+      const receipt = parseReceiptB(tpl);
+      if (!receipt) R.add('warning', label, '', 'mẫu biên lai', 'Không có sheet "Hoá đơn in" — hoá đơn dùng mẫu mặc định');
+      const b = ctx.addBuilding(key, { address: address || branch, branch, bank_info: bankInfo, receipt,
+        payment_day: receipt?.due_day || null, source: `${file.file} › ${ct.name}`, period: `${pad(pm)}/${py}` });
       if (!address) R.add('warning', label, '', 'địa chỉ', 'Mẫu "Hoá đơn in" không có dòng địa chỉ đầy đủ — tạm dùng tên chi nhánh', branch || '(trống)');
       if (!bankInfo) R.add('warning', label, '', 'tài khoản nhận tiền', 'Mẫu "Hoá đơn in" không có "Số TK" — hoá đơn sẽ thiếu thông tin chuyển khoản');
 
@@ -386,7 +471,9 @@
           month: rh.find('thang bill'), room: rh.find('phong'), rent: rh.find('tien phong'), ePrice: rh.find('dinh phi dien'),
           eNew: rh.find('dien moi'), eOld: rh.find('dien cu'), eUse: iUse, eAmt: iUse >= 0 ? iUse + 1 : -1,
           wPrice: rh.find('dinh phi nuoc'), persons: rh.find(/^so (nguoi o|luong nguoi)$/), wAmt: rh.find('thanh tien nuoc'),
-          svcCols: ['phi dich vu', 'dich vu', 'cap', 'chieu sang', 'antt', 'xe', 'rac', 'internet', 'chieu sang an, rac'].map(t => rh.find(t)).filter(i => i >= 0),
+          // Phí dịch vụ (không gồm xe) — xe tách riêng thành dòng "Phí gửi xe"
+          svcCols: ['phi dich vu', 'dich vu', 'cap', 'chieu sang', 'antt', 'rac', 'internet', 'chieu sang an, rac'].map(t => rh.find(t)).filter(i => i >= 0),
+          xe: rh.find('xe'),
           total: rh.find('tong thu tien thang'), other: rh.find('dich vu khac'), otherNote: rh.find(/giai trinh dv khac|dien giai dv khac/),
           bill: rh.find('tong bill'), paid: rh.find(/^thuc (thu|nhan)$/),
         };
@@ -435,17 +522,20 @@
             R.add('warning', label, code, 'giá thuê', 'Giá thuê ở Doanh thu khác Chi Tiết Hợp đồng', `HĐ ${fmtMoney(rent)} · DT ${fmtMoney(rentR)}`);
           const wAmt = money(q(rcol.wAmt)) || 0;
           const svc = rcol.svcCols.reduce((s, i) => s + (money(rr.c[i]) || 0), 0);
+          const veh = money(q(rcol.xe)) || 0;
           const other = money(q(rcol.other)) || 0;
           const totalBase = money(q(rcol.total));
           const bill = money(q(rcol.bill));
           // "Tổng thu tiền tháng" chưa gồm "Dịch vụ khác"; "Tổng bill" không nhất quán giữa các sheet
           const total = totalBase !== null ? totalBase + other : bill;
-          const calc = (rentR ?? rent ?? 0) + eAmt + wAmt + svc + other;
+          const calc = (rentR ?? rent ?? 0) + eAmt + wAmt + svc + veh + other;
           if (total !== null && Math.abs(total - calc) >= 10)
             R.add('warning', label, code, 'tổng tiền', 'Tổng bill khác tổng các khoản', `tính lại ${fmtMoney(calc)}, sheet ${fmtMoney(total)}`);
           reading = { elec_start: eOld, elec_end: eNew, water_start: null, water_end: null, num_persons: num(q(rcol.persons)) ?? persons };
-          invoice = { month: pm, year: py, rent: rentR ?? rent ?? 0, elec: eAmt, water: wAmt, vehicle: 0, service: svc, other,
-                      other_note: str(q(rcol.otherNote)), total: total ?? calc, paid: money(q(rcol.paid)), elec_used: eUse, elec_price: ePrice, water_unit: num(q(rcol.wPrice)) };
+          const vehCnt = num(g(col.vehicles)) || 0;
+          invoice = { month: pm, year: py, rent: rentR ?? rent ?? 0, elec: eAmt, water: wAmt, vehicle: veh, service: svc, other,
+                      other_note: str(q(rcol.otherNote)), total: total ?? calc, paid: money(q(rcol.paid)), elec_used: eUse, elec_price: ePrice, water_unit: num(q(rcol.wPrice)),
+                      vehicle_count: veh ? vehCnt : 0, vehicle_unit: veh && vehCnt ? Math.round(veh / vehCnt) : null, service_unit: svc || null };
         }
         if (!vehCount && xeFee) R.add('info', label, code, 'xe', 'Có phí xe nhưng số xe = 0', fmtMoney(xeFee));
 
@@ -487,7 +577,7 @@
 
     (raw?.files || []).forEach(file => {
       const monthly = file.sheets.find(s => s.kind === 'monthly_revenue');
-      if (monthly) importMonthly(file, monthly, file.sheets.find(s => s.kind === 'building_info'), ctx);
+      if (monthly) importMonthly(file, monthly, file.sheets.find(s => s.kind === 'building_info'), file.sheets.find(s => s.kind === 'receipt_template'), ctx);
       else if (file.sheets.some(s => s.kind === 'contract_tracking')) importBill(file, ctx);
       else report.add('info', '', '', 'file', `File "${file.file}" không có sheet nào được hỗ trợ — bỏ qua`);
     });
@@ -530,7 +620,7 @@
         owner_id: 1, floors: new Set(b._rooms.map(r => r.floor).filter(f => /^\d+$/.test(f))).size || null,
         default_price: mode(occ.map(r => r.rent)), default_area: null,
         elec_price: elec, water_mode: 'person', water_price: water, service_fee: service,
-        payment_day: b.payment_day || null, bank_info: b.bank_info || '', status: 'active',
+        payment_day: b.payment_day || null, bank_info: b.bank_info || '', receipt: b.receipt || null, status: 'active',
         source: b.source, data_period: b.period, imported: true,
       };
       out.buildings.push(building);
@@ -594,11 +684,12 @@
             id: 'inv_' + room.id, code: `INV${inv.year}${pad(inv.month)}-${b.key}-${r.code}`, type: 'monthly',
             contract_id: contract.id, room_id: room.id, tenant_id: tenant.id, building_id: building.id,
             month: inv.month, year: inv.year,
-            elec_used: inv.elec_used, num_persons: r.persons,
+            elec_used: inv.elec_used, elec_price: inv.elec_price ?? null, num_persons: r.reading?.num_persons ?? r.persons, // số người của THÁNG (sheet doanh thu) ưu tiên hơn số người trên HĐ water_unit: inv.water_unit ?? null,
+            vehicle_count: inv.vehicle_count || 0, vehicle_unit: inv.vehicle_unit ?? null, service_unit: inv.service_unit ?? null,
             subtotal_rent: inv.rent, subtotal_elec: inv.elec, subtotal_water: inv.water,
-            subtotal_service: inv.service + inv.vehicle, subtotal_other: inv.other, other_note: inv.other_note, discount: 0,
+            subtotal_service: inv.service, subtotal_vehicle: inv.vehicle, subtotal_other: inv.other, other_note: inv.other_note, discount: 0,
             total: inv.total, paid,
-            status: paid >= inv.total && inv.total > 0 ? 'paid' : paid > 0 ? 'partial' : 'sent',
+            status: paid >= inv.total && inv.total > 0 ? 'paid' : paid > 0 ? 'partial' : 'draft', // chưa thu → Nháp: phải kiểm tra rồi mới gửi
             due_date: `${inv.year}-${pad(inv.month)}-${pad(contract.payment_day)}`, imported: true,
           });
         }
@@ -645,5 +736,6 @@
 
   // Tăng VERSION khi đổi logic nhập → MockDB tự nạp lại dữ liệu (xem dataSource() trong mock-db.js)
   // 2: thêm bank_info (tài khoản nhận tiền) cho toà nhà
-  global.MasterImport = { VERSION: 2, build, _test: { parseDate, parsePhone, cleanName, guessFloor } };
+  // 3: đọc mẫu PHIẾU THU / BIÊN LAI (building.receipt), tách phí gửi xe (subtotal_vehicle) khỏi phí dịch vụ
+  global.MasterImport = { VERSION: 3, build, _test: { parseDate, parsePhone, cleanName, guessFloor } };
 })(window);

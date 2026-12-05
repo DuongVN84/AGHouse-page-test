@@ -11,6 +11,10 @@ Quy ước số phiên bản: `X.0.0` thiết kế lại / đổi bảng màu ·
 
 <!-- releases -->
 
+## [2.1.1] - 2026-12-05
+- Thêm bảng đối chiếu "Dữ liệu trên phiếu" (.field-table) trong cửa sổ kiểm tra hoá đơn
+
+
 ## [2.1.0] - 2026-12-05
 - Thêm khối Kiểm tra hoá đơn: cửa sổ rộng (.modal__dialog--wide), khung ảnh hoá đơn, danh sách kiểm tra theo mức lỗi/cảnh báo/thông tin, khối "Hoá đơn được lưu ở đâu"
 

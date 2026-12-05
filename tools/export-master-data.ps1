@@ -111,6 +111,9 @@ try {
         $kind = 'monthly_revenue'; $rows = Read-Sheet $ws 80 40 $null
       } elseif ($name -eq 'THONG TIN CAN HO') {
         $kind = 'building_info'; $rows = Read-Sheet $ws 40 12 $null
+      } elseif ($name -eq 'PHIEU THU TIEN') {
+        # Chi can phieu dau tien lam mau (tieu de, ten khoan, han thanh toan, tai khoan, chan phieu)
+        $kind = 'receipt_template'; $rows = Read-Sheet $ws 27 10 $null
       } elseif ($name -like 'Chi Ti*' -or $name -like 'Doanh thu*') {
         $kind = $(if ($name -like 'Chi Ti*') { 'contract_tracking' } else { 'revenue_history' })
         # Tim thang bill moi nhat (cot B, dang yyyy-MM) roi chi giu dong tieu de + thang do
@@ -119,7 +122,7 @@ try {
         $latest = if ($months.Count) { $months[-1] } else { '' }
         $rows = @($all | Where-Object { $_.r -le 5 -or ([string]$_.c[1]) -eq $latest })
       } elseif ($name -match '^Ho.+ in') {
-        $kind = 'invoice_template'; $rows = Read-Sheet $ws 8 8 $null
+        $kind = 'invoice_template'; $rows = Read-Sheet $ws 30 12 $null
       }
       if ($kind) {
         $sheetJson += '{"name":' + (ConvertTo-JsString $name) + ',"kind":"' + $kind + '","rows":' + (Format-Rows $rows) + '}'
