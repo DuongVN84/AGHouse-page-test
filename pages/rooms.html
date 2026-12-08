@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Phòng — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612052127"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="buildings">
 <div class="crumb"><a href="buildings.html">← Toà nhà &amp; phòng</a></div>
@@ -48,7 +48,7 @@
                 <div class="field"><label class="field__label">Số người tối đa</label><input type="number" min="1" name="max_tenants" class="field__input" value="2"/></div>
                 <div class="field"><label class="field__label">Trạng thái</label>
                     <select name="status" class="field__select"><option value="vacant">Trống</option><option value="maintenance">Bảo trì</option></select>
-                    <div class="field__hint" id="statusHint" style="display:none">Phòng đang có hợp đồng — trạng thái do hợp đồng quyết định.</div>
+                    <div class="field__hint" id="statusHint" style="display:none">Phòng đang có hợp đồng hoặc đã nhận cọc — trạng thái do hợp đồng quyết định.</div>
                 </div>
             </div>
             <div class="form-actions">
@@ -59,13 +59,13 @@
     </div>
 </div>
 
-<script src="../assets/master-raw.js?v=202612052127"></script>
-<script src="../assets/master-import.js?v=202612052127"></script>
-<script src="../assets/mock-db.js?v=202612052127"></script>
-<script src="../assets/aghouse.js?v=202612052127"></script>
-<script src="../assets/layout.js?v=202612052127"></script>
+<script src="../assets/master-raw.js?v=202612081106"></script>
+<script src="../assets/master-import.js?v=202612081106"></script>
+<script src="../assets/mock-db.js?v=202612081106"></script>
+<script src="../assets/aghouse.js?v=202612081106"></script>
+<script src="../assets/layout.js?v=202612081106"></script>
 <script>
-const STATUS = { vacant: ['Trống', 'pill--grey'], occupied: ['Đang thuê', 'pill--green'], maintenance: ['Bảo trì', 'pill--amber'] };
+const STATUS = { vacant: ['Trống', 'pill--grey'], occupied: ['Đang thuê', 'pill--green'], maintenance: ['Bảo trì', 'pill--amber'], reserved: ['Đã cọc', 'pill--pink'] };
 let buildings = [], rooms = [], currentBuilding = null, currentFilter = 'all';
 
 async function loadBuildings() {
@@ -118,7 +118,7 @@ function render() {
             <td><span class="pill ${sc}">${sl}</span></td>
             <td><div class="row-act">
                 <button title="Sửa" onclick="openEdit('${AG.esc(r.id)}')">✎</button>
-                ${r.status === 'occupied' ? '' : `<button class="danger" title="Xoá" onclick="delRoom('${AG.esc(r.id)}')">🗑</button>`}
+                ${['occupied', 'reserved'].includes(r.status) ? '' : `<button class="danger" title="Xoá" onclick="delRoom('${AG.esc(r.id)}')">🗑</button>`}
             </div></td>
         </tr>`;
     }).join('') : `<tr><td colspan="8"><div class="empty-state">
@@ -144,7 +144,7 @@ function openEdit(id) {
     const el = document.getElementById('roomForm').elements;
     el.room_id.value = r.id;
     ['code', 'floor', 'base_price', 'area', 'max_tenants'].forEach(k => el[k].value = r[k] ?? '');
-    const occupied = r.status === 'occupied';
+    const occupied = ['occupied', 'reserved'].includes(r.status);
     el.status.value = occupied ? 'vacant' : r.status;
     el.status.disabled = occupied;
     document.getElementById('statusHint').style.display = occupied ? '' : 'none';

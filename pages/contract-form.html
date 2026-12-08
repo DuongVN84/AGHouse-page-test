@@ -1,0 +1,266 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Soạn hợp đồng — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="contracts">
+<div class="crumb"><a href="contracts.html">← Hợp đồng</a></div>
+<div class="page-head">
+    <div><h1 id="title">Soạn hợp đồng mới</h1><div class="sub" id="sub">Chụp mã QR trên căn cước để điền nhanh hơn.</div></div>
+    <div class="page-head__actions">
+        <button type="button" class="btn btn--ghost" id="draftBtn">Lưu nháp</button>
+        <button form="form" class="btn btn--primary" id="saveBtn">📝 Tạo hợp đồng</button>
+    </div>
+</div>
+<div class="contract-layout">
+<form id="form" autocomplete="off"><fieldset id="fs">
+    <div class="form-section">
+        <h3 class="form-section__title">Thông tin cá nhân</h3>
+        <label class="field" id="pickBox"><span class="field__label">Khách đã có (không bắt buộc)</span>
+            <select name="tenant_id" class="field__select"><option value="">Khách mới — nhập bên dưới</option></select>
+            <span class="field__hint">Khách mới vào ở có xe? <a href="tenant-form.html">Thêm khách thuê</a> để nhập một lần cả hợp đồng, xe và tạm trú.</span></label>
+        <label class="check-line"><input type="checkbox" name="is_foreigner"/> Người nước ngoài</label>
+        <div class="form-grid form-grid--2 only-vn" id="qrBox">
+            <div class="id-slot"><div><b>Căn cước mặt trước</b><span id="qrS1">Chưa có</span></div><label class="btn btn--ghost">🖼 Chọn ảnh<input type="file" accept="image/*" data-slot="1" hidden/></label></div>
+            <div class="id-slot"><div><b>Căn cước mặt sau</b><span id="qrS2">Chưa có</span></div><label class="btn btn--ghost">🖼 Chọn ảnh<input type="file" accept="image/*" data-slot="2" hidden/></label></div>
+            <p class="field__hint" style="grid-column:1/-1">Website đọc mã QR in trên thẻ để tự điền. Ảnh được xử lý ngay trên máy, không gửi đi và không lưu lại.</p>
+        </div>
+        <div class="form-grid form-grid--3">
+            <label class="field"><span class="field__label">Họ tên <span class="req">*</span></span><input name="name" class="field__input" maxlength="100"/></label>
+            <label class="field"><span class="field__label">Ngày sinh</span><input type="date" name="dob" class="field__input"/></label>
+            <label class="field"><span class="field__label">Giới tính</span><select name="gender" class="field__select"><option value="">Chọn</option><option value="male">Nam</option><option value="female">Nữ</option><option value="other">Khác</option></select></label>
+            <label class="field only-vn"><span class="field__label">Số căn cước <span class="req">*</span></span><input name="cccd" class="field__input" inputmode="numeric" maxlength="12"/></label>
+            <label class="field only-fr"><span class="field__label">Số hộ chiếu <span class="req">*</span></span><input name="passport_no" class="field__input" maxlength="50"/></label>
+            <label class="field only-fr"><span class="field__label">Loại visa</span><input name="visa_type" class="field__input" maxlength="50"/></label>
+            <label class="field only-fr"><span class="field__label">Visa hết hạn</span><input type="date" name="visa_expire" class="field__input"/></label>
+            <label class="field only-vn"><span class="field__label">Ngày cấp <span class="req">*</span></span><input type="date" name="cccd_date" class="field__input"/></label>
+            <label class="field only-vn"><span class="field__label">Nơi cấp</span><input name="cccd_place" class="field__input" value="Bộ Công an" maxlength="100"/></label>
+            <label class="field"><span class="field__label">Số điện thoại <span class="req">*</span></span><input type="tel" name="phone" class="field__input" maxlength="20"/></label>
+            <label class="field"><span class="field__label">Quê quán / Nơi đăng ký khai sinh</span><input name="hometown" class="field__input" maxlength="255"/></label>
+            <label class="field"><span class="field__label">Địa chỉ thường trú</span><input name="current_address" class="field__input" placeholder="Ghi đúng địa chỉ trên căn cước" maxlength="255"/></label>
+        </div>
+    </div>
+    <div class="form-section">
+        <h3 class="form-section__title" id="secTitle">Hợp đồng</h3>
+        <div class="form-grid form-grid--3">
+            <label class="field"><span class="field__label">Phòng <span class="req">*</span></span><select name="room_id" class="field__select"><option value="">Chọn phòng trống</option></select></label>
+            <label class="field"><span class="field__label" id="lbStart">Ngày vào <span class="req">*</span></span><input type="date" name="start_date" class="field__input"/></label>
+            <label class="field only-deposit"><span class="field__label">Giữ phòng đến <span class="req">*</span></span><input type="date" name="hold_until" class="field__input"/></label>
+            <label class="field only-rental"><span class="field__label">Thời hạn</span><select name="months" class="field__select"><option value="">Theo ngày kết thúc</option><option value="1">1 tháng</option><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12">12 tháng</option><option value="18">18 tháng</option><option value="24">24 tháng</option><option value="36">36 tháng</option></select></label>
+            <label class="field only-rental"><span class="field__label">Ngày kết thúc <span class="req">*</span></span><input type="date" name="end_date" class="field__input"/></label>
+            <label class="field only-rental"><span class="field__label">Ngày bàn giao căn hộ</span><input type="date" name="handover_date" class="field__input"/><span class="field__hint">Bỏ trống nếu trùng ngày vào</span></label>
+            <label class="field"><span class="field__label">Ngày ký</span><input type="date" name="signed_date" class="field__input"/></label>
+            <label class="field"><span class="field__label">Giá thuê (₫/tháng) <span class="req">*</span></span><input type="number" min="0" name="rent" class="field__input"/></label>
+            <label class="field"><span class="field__label">Tiền cọc (₫)</span><input type="number" min="0" name="deposit" class="field__input"/></label>
+            <label class="field only-rental"><span class="field__label">Phí vệ sinh khi trả phòng (₫)</span><input type="number" min="0" name="cleaning_fee" class="field__input" value="500000"/></label>
+            <label class="field only-rental"><span class="field__label">Số điện đầu</span><input type="number" min="0" step="any" name="initial_elec" class="field__input"/><span class="field__hint">Để tính đúng tiền tháng đầu</span></label>
+            <label class="field only-rental"><span class="field__label">Số nước đầu</span><input type="number" min="0" step="any" name="initial_water" class="field__input"/><span class="field__hint">Bỏ trống nếu nước tính theo người</span></label>
+            <label class="field only-rental"><span class="field__label">Ngày thu tiền</span><select name="payment_day" class="field__select"></select></label>
+            <label class="field only-rental"><span class="field__label">Số người ở tối đa</span><input type="number" min="1" name="num_tenants" class="field__input" value="2"/></label>
+            <label class="field"><span class="field__label">Số hợp đồng</span><input name="code" class="field__input" placeholder="Tự tạo khi lưu" maxlength="50"/><span class="field__hint" id="codeHint">Để trống để tự tạo: HD-K&lt;mã khách&gt;&lt;ngày ký&gt;&lt;số thứ tự&gt;</span></label>
+            <label class="field only-rental" style="grid-column:1/-1"><span class="field__label">Nội thất kèm theo</span><input name="furniture" class="field__input" placeholder="VD: Máy lạnh, Giường, Tủ lạnh"/></label>
+            <label class="field" style="grid-column:1/-1"><span class="field__label">Ghi chú trên hợp đồng</span><input name="note" class="field__input"/></label>
+        </div>
+        <label class="check-line only-new"><input type="checkbox" name="declare_tamtru" checked/> Tạo nhắc khai tạm trú sau khi lưu</label>
+    </div>
+</fieldset></form>
+<aside class="doc-preview">
+    <div class="doc-preview__head"><div><b>Xem trước hợp đồng</b><div class="field__hint">Tự cập nhật theo thông tin bên trái</div></div>
+        <div style="display:flex;gap:6px"><button type="button" class="btn btn--ghost" id="wordBtn">Tải Word</button><button type="button" class="btn btn--secondary" id="pdfBtn">⬇ Tải PDF</button></div></div>
+    <div class="doc-preview__bar"><span id="pgCount">Trang A4</span><div>
+        <button type="button" id="zOut" aria-label="Thu nhỏ">−</button><span id="zVal">100%</span><button type="button" id="zIn" aria-label="Phóng to">+</button>
+        <button type="button" id="fullBtn" aria-label="Toàn màn hình" title="Toàn màn hình">⛶</button><button type="button" id="printBtn" aria-label="In" title="In">🖨</button></div></div>
+    <div class="doc-preview__body" id="paper" tabindex="0" role="img" aria-label="Bản xem trước hợp đồng"></div>
+</aside>
+</div>
+
+<script src="../assets/master-raw.js?v=202612081106"></script>
+<script src="../assets/master-import.js?v=202612081106"></script>
+<script src="../assets/mock-db.js?v=202612081106"></script>
+<script src="../assets/aghouse.js?v=202612081106"></script>
+<script src="../assets/contract-doc.js?v=202612081106"></script>
+<script src="../assets/contract-owner.js?v=202612081106"></script>
+<script src="../assets/layout.js?v=202612081106"></script>
+<script>
+const $ = (id) => document.getElementById(id), F = $('form').elements;
+// Chế độ: mới | ?type=deposit | ?doc= (nháp / cọc) | ?from= (cọc → hợp đồng thuê) | ?id= (hợp đồng đã ký)
+const ID = AG.qs('id'), DOC = AG.qs('doc'), FROM = AG.qs('from');
+let kind = AG.qs('type') === 'deposit' ? 'deposit' : 'rental', docId = DOC || FROM || null, docKind = null, readOnly = false, dirty = false;
+let owner = null, rooms = [], buildings = [], tenants = [], zoom = 1;
+const TENANT = ['name', 'phone', 'dob', 'gender', 'cccd', 'cccd_date', 'cccd_place', 'hometown', 'current_address', 'passport_no', 'visa_type', 'visa_expire'];
+const CONTRACT = ['room_id', 'start_date', 'end_date', 'handover_date', 'hold_until', 'signed_date', 'rent', 'deposit', 'cleaning_fee', 'initial_elec', 'initial_water', 'payment_day', 'num_tenants', 'code', 'furniture', 'note'];
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function addMonths(s, n) { const [y, m, d] = s.split('-').map(Number), last = new Date(y, m + n, 0); return iso(new Date(last.getFullYear(), last.getMonth(), Math.min(d, last.getDate()))); }
+F.payment_day.innerHTML = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}">Ngày ${i + 1}</option>`).join(''); F.payment_day.value = 5;
+
+function payload() {
+    const tenant = { is_foreigner: F.is_foreigner.checked }; TENANT.forEach(k => { tenant[k] = F[k].value.trim(); });
+    const b = { tenant, tenant_id: F.tenant_id.value || null, kind }; CONTRACT.forEach(k => { b[k] = F[k].value.trim(); });
+    return b;
+}
+function docData() {
+    const p = payload(), room = rooms.find(r => String(r.id) === p.room_id) || null;
+    const building = room ? buildings.find(b => String(b.id) === String(room.building_id)) : null;
+    const months = p.start_date && p.end_date ? Math.max(1, Math.round((new Date(p.end_date) - new Date(p.start_date)) / (30.4375 * 864e5))) : '';
+    return { owner, building, room, tenant: p.tenant, contract: { ...p, duration_months: months } };
+}
+
+/* ---------- Xem trước ---------- */
+let timer; const refresh = () => { clearTimeout(timer); timer = setTimeout(draw, 200); };
+function draw() {
+    const box = $('paper'), top = box.scrollTop, left = box.scrollLeft, cs = ContractDoc.pages(ContractDoc.blocks(docData(), kind), 2);
+    box.replaceChildren(...cs); applyZoom(); box.scrollTop = top; box.scrollLeft = left;
+    $('pgCount').textContent = `Trang A4 · ${cs.length} trang`;
+}
+function applyZoom() { $('zVal').textContent = Math.round(zoom * 100) + '%'; $('paper').style.setProperty('--zoom', zoom); }
+const setZoom = (z) => { zoom = Math.min(2, Math.max(.5, Math.round(z * 4) / 4)); applyZoom(); };
+$('zIn').onclick = () => setZoom(zoom + .25); $('zOut').onclick = () => setZoom(zoom - .25);
+$('fullBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.querySelector('.doc-preview').requestFullscreen?.();
+$('pdfBtn').onclick = async () => { const D = docData(); ContractDoc.download(await ContractDoc.pdf(ContractDoc.blocks(D, kind)), ContractDoc.fileName(D, 'pdf')); AG.toast('Đã tải file PDF', 'success'); };
+$('wordBtn').onclick = async () => {
+    try { const D = docData(), w = await ContractDoc.word(D, kind); ContractDoc.download(w.blob, ContractDoc.fileName(D, 'docx')); AG.toast('Đã tải file Word' + (w.custom ? ` (mẫu ${w.custom})` : ''), 'success'); }
+    catch (e) { AG.toast('Không tạo được file Word: ' + e.message, 'error'); }
+};
+$('printBtn').onclick = () => {
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0'; document.body.appendChild(f);
+    const d = f.contentDocument; d.head.innerHTML = '<style>@page{size:A4;margin:0}body{margin:0}img{display:block;width:210mm;height:296.5mm;break-after:page}</style>';
+    const imgs = ContractDoc.pages(ContractDoc.blocks(docData(), kind), 2.5).map(c => { const i = d.createElement('img'); i.src = c.toDataURL('image/png'); d.body.appendChild(i); return i.decode(); });
+    Promise.all(imgs).then(() => { f.contentWindow.onafterprint = () => f.remove(); f.contentWindow.print(); });
+};
+
+/* ---------- Căn cước: đọc mã QR ---------- */
+let qrLib; const loadQr = () => qrLib ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = '../assets/vendor/jsQR.js?v=202612081106'; s.onload = res; s.onerror = () => { qrLib = null; rej(new Error('Không tải được bộ đọc QR')); }; document.head.appendChild(s); });
+async function readQr(file) {
+    await loadQr();
+    const img = await createImageBitmap(file), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    // Thử cả ảnh, rồi từng góc phóng to (QR trên thẻ khá nhỏ)
+    const crops = [[0, 0, 1, 1], [.5, 0, .5, .5], [0, 0, .5, .5], [.5, .5, .5, .5], [0, .5, .5, .5], [.25, .25, .5, .5], [.6, 0, .4, .45]];
+    for (const size of [1000, 1600]) for (const [x, y, w, h] of crops) {
+        const sw = img.width * w, sh = img.height * h, k = Math.min(size / Math.max(sw, sh), 3);
+        c.width = Math.round(sw * k); c.height = Math.round(sh * k); g.drawImage(img, img.width * x, img.height * y, sw, sh, 0, 0, c.width, c.height);
+        const r = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+        if (r?.data) return r.binaryData?.length ? new TextDecoder().decode(new Uint8Array(r.binaryData)) : r.data;
+    }
+    return null;
+}
+// QR căn cước: số CCCD | số CMND cũ | họ tên | ngày sinh | giới tính | địa chỉ thường trú | ngày cấp
+function parseId(s) {
+    const p = String(s || '').split('|').map(x => x.trim()), d = (x) => /^\d{8}$/.test(x || '') ? `${x.slice(4)}-${x.slice(2, 4)}-${x.slice(0, 2)}` : '';
+    return /^\d{12}$/.test(p[0]) && p.length >= 6 ? { cccd: p[0], name: p[2], dob: d(p[3]), gender: { nam: 'male', 'nữ': 'female' }[(p[4] || '').toLowerCase()] || '', current_address: p[5], cccd_date: d(p[6]) } : null;
+}
+document.querySelectorAll('[data-slot]').forEach(inp => inp.addEventListener('change', async () => {
+    const file = inp.files[0], st = $('qrS' + inp.dataset.slot); inp.value = ''; if (!file) return;
+    st.textContent = 'Đang đọc…'; st.className = '';
+    try {
+        const v = parseId(await readQr(file));
+        if (!v) { st.textContent = 'Không thấy QR'; st.className = 'is-bad'; return AG.toast('Không đọc được mã QR căn cước. Chụp gần, rõ phần mã QR hoặc thử mặt còn lại.', 'error'); }
+        Object.entries(v).forEach(([k, x]) => { if (x) F[k].value = x; });
+        st.textContent = '✓ Đã đọc'; st.className = 'is-ok'; dirty = true; refresh(); AG.toast('Đã điền từ căn cước — hãy kiểm tra lại', 'success');
+    } catch (e) { st.textContent = 'Lỗi'; st.className = 'is-bad'; AG.toast('Không mở được ảnh: ' + e.message, 'error'); }
+}));
+
+/* ---------- Form ---------- */
+function setKind() {
+    const dep = kind === 'deposit', fr = F.is_foreigner.checked, show = (sel, on) => document.querySelectorAll(sel).forEach(e => { e.style.display = on ? '' : 'none'; });
+    show('.only-rental', !dep); show('.only-deposit', dep); show('.only-fr', fr); show('.only-vn', !fr); show('.only-new', !dep && !ID); if (readOnly) show('#qrBox', false);
+    $('secTitle').textContent = dep ? 'Đặt cọc' : 'Hợp đồng';
+    $('lbStart').innerHTML = dep ? 'Ngày vào dự kiến' : 'Ngày vào <span class="req">*</span>';
+    if (dep) $('codeHint').textContent = 'Để trống để tự tạo: HDC-K<mã khách><ngày ký><số thứ tự>';
+}
+function fill(t, c) {
+    if (t) { TENANT.forEach(k => { F[k].value = t[k] ?? ''; }); if (!t.cccd_place) F.cccd_place.value = 'Bộ Công an'; F.is_foreigner.checked = !!t.is_foreigner; }
+    if (c) CONTRACT.forEach(k => {
+        if (k === 'room_id' && c[k] && !F.room_id.querySelector(`option[value="${CSS.escape(String(c[k]))}"]`)) return;
+        if (k === 'payment_day' && Number(c[k]) > 28) F[k].add(new Option('Ngày ' + c[k], c[k]));
+        F[k].value = c[k] ?? '';
+    });
+    F.months.value = ''; [...F.months.options].forEach(o => { if (o.value && F.start_date.value && addMonths(F.start_date.value, +o.value) === F.end_date.value) F.months.value = o.value; });
+}
+function roomOptions(keepId) {
+    const ok = rooms.filter(r => r.status === 'vacant' || String(r.id) === String(keepId));
+    F.room_id.innerHTML = '<option value="">Chọn phòng trống</option>' + buildings.map(b => { const l = ok.filter(r => String(r.building_id) === String(b.id)); return l.length ? `<optgroup label="${AG.esc(b.name)}">${l.map(r => `<option value="${AG.esc(r.id)}">${AG.esc(b.name)} / ${AG.esc(r.code)}</option>`).join('')}</optgroup>` : ''; }).join('');
+    if (!ok.length) F.room_id.options[0].textContent = 'Không còn phòng trống';
+}
+F.room_id.addEventListener('change', () => {
+    const r = rooms.find(x => String(x.id) === F.room_id.value), b = r && buildings.find(x => String(x.id) === String(r.building_id)); if (!r) return;
+    F.rent.value = r.base_price || ''; if (kind === 'rental' && docKind !== 'deposit') F.deposit.value = r.base_price || '';
+    F.num_tenants.value = r.max_tenants || 2; if (b?.payment_day) F.payment_day.value = b.payment_day;
+});
+const calcEnd = () => { if (F.months.value && F.start_date.value) F.end_date.value = addMonths(F.start_date.value, +F.months.value); };
+F.months.addEventListener('change', calcEnd); F.start_date.addEventListener('change', calcEnd); F.end_date.addEventListener('change', () => { F.months.value = ''; });
+F.is_foreigner.addEventListener('change', setKind);
+F.tenant_id.addEventListener('change', () => {
+    const t = tenants.find(x => String(x.id) === F.tenant_id.value);
+    if (!t) { TENANT.forEach(k => { F[k].value = k === 'cccd_place' ? 'Bộ Công an' : ''; }); return refresh(); }
+    if (t.active_contract) AG.toast(`Khách đang thuê phòng ${t.active_contract.room?.code || ''} — hợp đồng này sẽ là hợp đồng thứ hai`);
+    // Số căn cước được mã hoá trong PostgreSQL → hỏi riêng cho đúng khách này
+    AG.api('/tenants/' + encodeURIComponent(t.id)).then(({ data }) => { if (F.tenant_id.value === String(t.id)) { fill(data); setKind(); refresh(); } }).catch(e => AG.toast(e.error?.message || 'Lỗi', 'error'));
+});
+$('form').addEventListener('input', () => { dirty = true; refresh(); }); $('form').addEventListener('change', () => { dirty = true; refresh(); });
+window.addEventListener('beforeunload', (e) => { if (dirty && !readOnly) e.preventDefault(); });
+
+async function submit(btn, fn) {
+    btn.disabled = true;
+    try { const [msg, tab] = await fn(); dirty = false; AG.toast(msg, 'success'); setTimeout(() => { location.href = 'contracts.html?tab=' + tab; }, 700); }
+    catch (err) { btn.disabled = false; AG.toast(err.error?.message || err.message || 'Lỗi lưu', 'error'); }
+}
+$('form').addEventListener('submit', (e) => {
+    e.preventDefault(); if (readOnly) return;
+    submit($('saveBtn'), async () => {
+        const body = payload();
+        if (ID) { await AG.api('/contracts/' + encodeURIComponent(ID), { method: 'PUT', body }); return ['Đã lưu hợp đồng', 'active']; }
+        if (kind === 'deposit') { await AG.api('/contract-docs' + (docId ? '/' + encodeURIComponent(docId) : ''), { method: docId ? 'PUT' : 'POST', body }); return [docId ? 'Đã lưu hợp đồng cọc' : 'Đã tạo hợp đồng cọc, phòng đã được giữ', 'deposit']; }
+        const { data } = await AG.api('/contracts', { method: 'POST', body: { ...body, doc_id: docId, declare_tamtru: F.declare_tamtru.checked } });
+        return [`Đã tạo hợp đồng ${data.code}`, 'active'];
+    });
+});
+$('draftBtn').addEventListener('click', () => submit($('draftBtn'), async () => {
+    await AG.api('/contract-docs' + (docKind === 'draft' ? '/' + encodeURIComponent(docId) : ''), { method: docKind === 'draft' ? 'PUT' : 'POST', body: { ...payload(), kind: 'draft' } });
+    return ['Đã lưu nháp', 'draft'];
+}));
+
+(async () => {
+    try {
+        const [r, b, t, o] = await Promise.all([AG.api('/rooms'), AG.api('/buildings'), AG.api('/tenants'), ContractOwner.mount(x => { owner = x; refresh(); })]);
+        rooms = r.data.data; buildings = b.data.data; tenants = t.data.data; owner = o;
+        F.tenant_id.insertAdjacentHTML('beforeend', tenants.map(x => `<option value="${AG.esc(x.id)}">${AG.esc(x.name)}${x.phone ? ' · ' + AG.esc(x.phone) : ''}</option>`).join(''));
+        roomOptions();
+        F.signed_date.value = iso(new Date());
+        if (kind === 'rental') { F.start_date.value = iso(new Date()); F.months.value = 12; calcEnd(); }
+        else { const d = new Date(); d.setDate(d.getDate() + 7); F.hold_until.value = iso(d); }
+        let editable = MockDB.can('contracts', ID ? 'edit' : 'create');
+        if (ID) {
+            const { data: D } = await AG.api('/contracts/' + encodeURIComponent(ID));
+            owner = D.owner || owner; roomOptions(D.contract.room_id); fill(D.tenant, D.contract);
+            editable = editable && D.contract.status === 'active';
+            $('title').textContent = 'Hợp đồng ' + D.contract.code; $('sub').textContent = editable ? 'Sửa thông tin rồi bấm Lưu thay đổi.' : 'Chỉ xem.';
+            $('saveBtn').textContent = 'Lưu thay đổi'; $('pickBox').style.display = 'none'; $('draftBtn').style.display = 'none';
+            F.room_id.disabled = true; $('codeHint').textContent = '';
+        } else if (docId) {
+            const { data: D } = await AG.api('/contract-docs/' + encodeURIComponent(docId));
+            if (D.doc.status !== 'open') throw { error: { message: 'Bản nháp / hợp đồng cọc này đã đóng' } };
+            docKind = D.doc.kind; const c = { ...D.contract };
+            if (docKind === 'deposit') roomOptions(c.room_id);
+            if (FROM) { // cọc → hợp đồng thuê: giữ khách, phòng, giá, tiền cọc; còn lại theo mặc định
+                const s = c.start_date || iso(new Date());
+                fill(D.tenant, { ...payload(), room_id: c.room_id, rent: c.rent, deposit: c.deposit, note: c.note, start_date: s, end_date: addMonths(s, 12), code: '' });
+                const room = rooms.find(x => String(x.id) === String(c.room_id)), bl = room && buildings.find(x => String(x.id) === String(room.building_id));
+                if (room?.max_tenants) F.num_tenants.value = room.max_tenants; if (bl?.payment_day) F.payment_day.value = bl.payment_day;
+                $('title').textContent = 'Lập hợp đồng thuê từ ' + D.doc.code; $('sub').textContent = 'Tiền cọc đã nhận được chuyển sang hợp đồng thuê.'; $('draftBtn').style.display = 'none';
+            } else {
+                if (docKind === 'deposit') { kind = 'deposit'; $('title').textContent = 'Hợp đồng cọc ' + D.doc.code; $('saveBtn').textContent = 'Lưu thay đổi'; $('draftBtn').style.display = 'none'; editable = MockDB.can('contracts', 'edit'); }
+                else $('title').textContent = 'Soạn tiếp bản nháp';
+                fill(D.tenant, c);
+                if (docKind === 'draft' && c.room_id && !F.room_id.value) AG.toast('Phòng trong bản nháp không còn trống — chọn phòng khác', 'error');
+            }
+            if (c.tenant_id) F.tenant_id.value = c.tenant_id;
+        }
+        if (kind === 'deposit' && !docId) { $('title').textContent = 'Soạn hợp đồng cọc'; $('saveBtn').textContent = '🤝 Tạo hợp đồng cọc'; $('draftBtn').style.display = 'none'; }
+        if (AG.qs('room_id') && !ID && !docId) { F.room_id.value = AG.qs('room_id'); F.room_id.dispatchEvent(new Event('change')); }
+        if (!editable) { readOnly = true; $('fs').disabled = true; $('saveBtn').style.display = $('draftBtn').style.display = 'none'; }
+        document.title = $('title').textContent + ' — AG^House.vn';
+        setKind(); dirty = false; draw();
+    } catch (err) { console.error(err); $('sub').textContent = err.error?.message || err.message; $('fs').disabled = true; $('saveBtn').disabled = $('draftBtn').disabled = true; readOnly = true; }
+})();
+</script>
+</body></html>

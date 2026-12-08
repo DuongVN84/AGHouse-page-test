@@ -7,8 +7,10 @@
   'use strict';
 
   const PFX = 'aghouse_mock:';
-  const read = (k) => { try { return JSON.parse(localStorage.getItem(PFX + k)); } catch(_) { return null; } };
-  const write = (k, v) => localStorage.setItem(PFX + k, JSON.stringify(v));
+  // Có máy chủ PostgreSQL (server/client.js) → lưu ở DB; không có (GitHub Pages) → localStorage
+  const DB = global.AG_DB || null;
+  const read = (k) => { if (DB) return DB.read(k); try { return JSON.parse(localStorage.getItem(PFX + k)); } catch(_) { return null; } };
+  const write = (k, v) => DB ? DB.write(k, v) : localStorage.setItem(PFX + k, JSON.stringify(v));
   const uid = (p) => (p || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   /* ---------- Master data từ Excel (assets/master-raw.js + master-import.js) ---------- */
@@ -50,6 +52,7 @@
 
   /* ---------- Seed data lần đầu ---------- */
   function seed() {
+    if (DB) return; // dữ liệu nằm trong PostgreSQL
     if (read('_seeded')) {
       // Có file Excel mới export (hoặc chuyển demo ↔ Excel) → nạp lại dữ liệu, giữ phiên đăng nhập
       if (read('_seed_source') === dataSource()) return;
@@ -247,6 +250,7 @@
   function create(k, obj) {
     const list = all(k);
     const item = Object.assign({ id: uid(k[0]), created_at: new Date().toISOString() }, obj);
+    if (DB) item.id = uid('tmp'); // PostgreSQL cấp id thật khi ghi
     list.push(item); write(k, list); return item;
   }
   function update(k, id, patch) {
@@ -270,6 +274,79 @@
       && x.code.toLowerCase() === code.toLowerCase() && (!current || String(x.id) !== String(current.id)));
     if (dup) throw { error: { code: 'DUPLICATE', message: `Phòng ${code} đã tồn tại trong toà này` } };
     return { code };
+  }
+
+  /* ---------- Hợp đồng: tiện ích ---------- */
+  const fail = (message, code = 'VALIDATION') => ({ error: { code, message } });
+  const isDate = (s) => /^\d{4}-\d\d-\d\d$/.test(s || '') && !isNaN(new Date(s));
+  const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = () => isoOf(new Date());
+  function addMonths(iso, n) { // 31/01 + 1 tháng → 28/02
+    const [y, mo, d] = iso.split('-').map(Number), last = new Date(y, mo - 1 + n + 1, 0);
+    return isoOf(new Date(last.getFullYear(), last.getMonth(), Math.min(d, last.getDate())));
+  }
+  const monthsBetween = (a, b) => Math.max(1, Math.round((new Date(b) - new Date(a)) / (30.4375 * 86400000)));
+
+  // strict: hợp đồng thuê (bắt buộc đủ ngày); không strict: hợp đồng cọc
+  function contractInput(b, strict) {
+    const n = (v) => v === '' || v === null || v === undefined || isNaN(v) ? null : Number(v);
+    const v = {
+      start_date: b.start_date || null, end_date: b.end_date || null, signed_date: b.signed_date || todayIso(), handover_date: b.handover_date || null,
+      rent: n(b.rent), deposit: n(b.deposit) || 0, payment_day: n(b.payment_day) || 5, num_tenants: n(b.num_tenants) || 1, cleaning_fee: n(b.cleaning_fee),
+      initial_elec: n(b.initial_elec), initial_water: n(b.initial_water), furniture: String(b.furniture || '').trim(), note: String(b.note || '').trim(),
+    };
+    if (strict && !isDate(v.start_date)) throw fail('Chưa nhập ngày vào');
+    if (strict && !isDate(v.end_date)) throw fail('Chưa nhập ngày kết thúc');
+    if (isDate(v.start_date) && isDate(v.end_date)) {
+      if (v.end_date <= v.start_date) throw fail('Ngày kết thúc phải sau ngày vào');
+      v.duration_months = monthsBetween(v.start_date, v.end_date);
+    }
+    if (!(v.rent > 0)) throw fail('Chưa nhập giá thuê');
+    if (['deposit', 'cleaning_fee', 'initial_elec', 'initial_water'].some(k => v[k] < 0)) throw fail('Số tiền và chỉ số không được âm');
+    if (v.payment_day < 1 || v.payment_day > 31) throw fail('Ngày thu tiền không hợp lệ');
+    return v;
+  }
+  function tenantInput(x, strict) {
+    const t = {};
+    ['name', 'phone', 'dob', 'gender', 'cccd', 'cccd_date', 'cccd_place', 'hometown', 'current_address', 'passport_no', 'visa_type', 'visa_expire']
+      .forEach(k => { t[k] = String(x?.[k] ?? '').trim(); });
+    t.is_foreigner = !!x?.is_foreigner;
+    if (!t.name) throw fail('Thiếu họ tên khách thuê');
+    if (t.cccd && !/^(\d{9}|\d{12})$/.test(t.cccd)) throw fail('Số căn cước phải có 12 số (CMND cũ: 9 số)');
+    if (strict) {
+      if (!t.phone) throw fail('Thiếu số điện thoại khách thuê');
+      if (t.is_foreigner ? !t.passport_no : !t.cccd) throw fail(t.is_foreigner ? 'Thiếu số hộ chiếu' : 'Thiếu số căn cước');
+      if (!t.is_foreigner && !t.cccd_date) throw fail('Thiếu ngày cấp căn cước');
+    }
+    return t;
+  }
+  // PostgreSQL chỉ trả CCCD / số tài khoản khi được hỏi riêng (đã mã hoá trong DB)
+  const secret = async (kind, rec) => !rec?.id ? {} : DB ? DB.secret(kind, rec.id) : { cccd: rec.cccd || '', ...(kind === 'owner' ? { bank_account: rec.bank_account || '' } : {}) };
+  async function saveTenant(t, input) {
+    const p = { ...input };
+    if (p.cccd === ((await secret('tenant', t)).cccd || '')) delete p.cccd;
+    if (p.name !== t.name) p.name_missing = false;
+    return update('tenants', t.id, p);
+  }
+  async function ownerFull(id) {
+    const o = (id && get('owners', id)) || all('owners')[0] || null;
+    return o ? { ...o, ...await secret('owner', o) } : null;
+  }
+  // Trả phòng về trống; nếu có contractId thì chỉ trả khi phòng đang gắn đúng hợp đồng đó
+  function releaseRoom(roomId, contractId) {
+    const r = get('rooms', roomId);
+    if (!r || (contractId ? r.current_contract_id && String(r.current_contract_id) !== String(contractId) : r.status !== 'reserved')) return;
+    update('rooms', r.id, { status: 'vacant', current_contract_id: null });
+  }
+  // Số hợp đồng theo mẫu: HD-K<mã khách><ngày ký ddmmyy><số thứ tự>, VD HD-K729102601
+  function contractCode(wanted, tenant, signed, prefix = 'HD') {
+    const used = new Set([...all('contracts'), ...all('contract_docs').filter(d => d.kind === 'deposit' && d.status === 'open')].map(c => String(c.code).toLowerCase()));
+    wanted = String(wanted || '').trim();
+    if (wanted) { if (used.has(wanted.toLowerCase())) throw fail(`Số hợp đồng ${wanted} đã tồn tại`, 'DUPLICATE'); return wanted.slice(0, 50); }
+    const num = (id) => Number(String(id).match(/^(?:t_)?(\d+)$/)?.[1]) || 0;
+    const k = (tenant && num(tenant.id)) || all('tenants').reduce((mx, t) => Math.max(mx, num(t.id)), 0) + 1;
+    const [y, mo, d] = (isDate(signed) ? signed : todayIso()).split('-');
+    for (let i = 1; ; i++) { const c = `${prefix}-K${k}${d}${mo}${y.slice(2)}${String(i).padStart(2, '0')}`; if (!used.has(c.toLowerCase())) return c; }
   }
 
   /* ---------- Hoá đơn: dữ liệu in + kiểm tra trước khi gửi ---------- */
@@ -379,6 +456,7 @@
   function can(mod, action = 'view') {
     const role = currentRole(); if (!role) return false;
     if (role.permissions_full || role.slug === 'admin') return true;
+    if (DB) return (role.perms || []).includes(`${mod}:${action}`); // bảng role_permissions
     const prs = all('role_permissions_matrix') || {};
     if (prs[role.id]?.[`${mod}:${action}`]) return true;
     // Fallback: default matrix theo slug
@@ -399,7 +477,7 @@
   }
 
   async function api(path, opts = {}) {
-    await new Promise(r => setTimeout(r, 50)); // mimic network latency
+    if (!DB) await new Promise(r => setTimeout(r, 50)); // mimic network latency
     const m = (opts.method || 'GET').toUpperCase();
     const body = opts.body || {};
     const [base, qs] = path.split('?');
@@ -510,6 +588,7 @@
     if (base.match(/^\/buildings\/[\w-]+$/) && m === 'DELETE') {
       const id = base.split('/')[2];
       const rooms = all('rooms').filter(r => String(r.building_id) === String(id));
+      if (rooms.some(r => r.status === 'reserved')) throw fail('Toà còn phòng đang được đặt cọc, không thể xoá', 'CONFLICT');
       if (rooms.some(r => r.status === 'occupied'))
         throw { error: { code: 'CONFLICT', message: 'Toà còn phòng đang có khách thuê, không thể xoá' } };
       const roomIds = new Set(rooms.map(r => String(r.id)));
@@ -540,12 +619,13 @@
       if ('base_price' in body) patch.base_price = Number(body.base_price) || 0;
       if ('max_tenants' in body) patch.max_tenants = Number(body.max_tenants) || 1;
       // Trạng thái "occupied" chỉ do hợp đồng quyết định
-      if ('status' in body && cur.status !== 'occupied') patch.status = body.status === 'maintenance' ? 'maintenance' : 'vacant';
+      if ('status' in body && !['occupied', 'reserved'].includes(cur.status)) patch.status = body.status === 'maintenance' ? 'maintenance' : 'vacant';
       return { data: update('rooms', id, patch) };
     }
     if (base.match(/^\/rooms\/[\w-]+$/) && m === 'DELETE') {
       const r = get('rooms', base.split('/')[2]);
       if (!r) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy phòng' } };
+      if (r.status === 'reserved') throw fail('Phòng đang được đặt cọc, huỷ hợp đồng cọc trước khi xoá', 'CONFLICT');
       if (r.status === 'occupied') throw { error: { code: 'CONFLICT', message: 'Phòng đang có khách thuê, kết thúc hợp đồng trước khi xoá' } };
       remove('rooms', r.id);
       return { data: { message: 'deleted' } };
@@ -579,6 +659,11 @@
       if (s) ts = ts.filter(t => t.name.toLowerCase().includes(s) || t.phone.includes(s));
       return { data: paginate(ts) };
     }
+    if (base.match(/^\/tenants\/[\w-]+$/) && m === 'GET') {
+      const t = get('tenants', base.split('/')[2]);
+      if (!t) throw fail('Không tìm thấy khách thuê', 'NOT_FOUND');
+      return { data: { ...t, ...await secret('tenant', t) } };
+    }
     if (base === '/tenants' && m === 'POST') {
       const { contract, vehicles, ...tData } = body;
       const t = create('tenants', tData);
@@ -588,7 +673,7 @@
           code: 'HD' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + uid('').slice(-4).toUpperCase(),
           room_id: contract.room_id,
           tenant_id: t.id,
-          owner_id: 1,
+          owner_id: all('owners')[0]?.id || 1,
           start_date: contract.start_date,
           end_date: new Date(new Date(contract.start_date).setMonth(new Date(contract.start_date).getMonth() + Number(contract.duration))).toISOString().slice(0,10),
           duration_months: Number(contract.duration),
@@ -607,39 +692,140 @@
     }
 
     // --- Contracts ---
-    if (base === '/contracts') {
-      let cs = all('contracts').map(c => ({
-        ...c,
-        tenant: all('tenants').find(t => t.id === c.tenant_id),
-        room: (() => { const r = all('rooms').find(x => x.id === c.room_id); return r ? { ...r, building: all('buildings').find(b => b.id === r.building_id) } : null; })()
-      }));
-      const tab = params.get('tab') || 'active';
-      const today = new Date();
-      // Đang HL = còn hiệu lực (kể cả đã quá ngày kết thúc mà chưa thanh lý — hiển thị "Quá hạn")
-      // Sắp hết = còn ≤ 30 ngày hoặc đã quá hạn, cần gia hạn / thanh lý
-      const daysLeft = (c) => c.end_date ? (new Date(c.end_date) - today) / 86400000 : null;
-      cs.forEach(c => { if (c.status === 'active' && c.end_date && daysLeft(c) < 0) c.is_overdue = true; });
-      if (tab === 'active') cs = cs.filter(c => c.status === 'active');
-      else if (tab === 'ending_soon') cs = cs.filter(c => c.status === 'active' && c.end_date && daysLeft(c) < 30);
-      else if (tab === 'ended') cs = cs.filter(c => c.status === 'ended');
-      const s = params.get('search')?.toLowerCase() || '';
-      if (s) cs = cs.filter(c => c.code.toLowerCase().includes(s) || c.tenant?.name.toLowerCase().includes(s));
-      return { data: paginate(cs) };
+    // Hợp đồng thuê: bảng contracts. Bản nháp & hợp đồng cọc: bảng contract_docs (không lẫn vào HĐ đang thu tiền).
+    if (base === '/contracts' && m === 'GET') {
+      const today = todayIso(), soon = addMonths(today, 1);
+      const withRoom = (id) => { const r = get('rooms', id); return r ? { ...r, building: get('buildings', r.building_id) } : null; };
+      const cs = all('contracts').map(c => ({ ...c, tenant: get('tenants', c.tenant_id), room: withRoom(c.room_id), is_overdue: c.status === 'active' && !!c.end_date && c.end_date < today }));
+      const docs = all('contract_docs').filter(d => d.status === 'open').map(d => ({
+        ...d, tenant: d.data.tenant || {}, room: withRoom(d.data.room_id), start_date: d.data.start_date, end_date: d.kind === 'deposit' ? d.data.hold_until : d.data.end_date,
+        deposit: d.data.deposit, is_overdue: d.kind === 'deposit' && !!d.data.hold_until && d.data.hold_until < today }));
+      const tabs = {
+        active: cs.filter(c => c.status === 'active'),
+        // Sắp hết = còn ≤ 1 tháng hoặc đã quá hạn, cần gia hạn / thanh lý
+        ending_soon: cs.filter(c => c.status === 'active' && c.end_date && c.end_date <= soon),
+        ended: cs.filter(c => c.status === 'ended' || c.status === 'cancelled'),
+        deposit: docs.filter(d => d.kind === 'deposit'),
+        draft: docs.filter(d => d.kind === 'draft'),
+      };
+      let list = tabs[params.get('tab') || 'active'] || [];
+      const s = (params.get('search') || '').trim().toLowerCase();
+      if (s) list = list.filter(c => [c.code, c.tenant?.name, c.tenant?.phone, c.room?.code, c.room?.building?.name].join(' ').toLowerCase().includes(s));
+      return { data: { ...paginate(list), counts: Object.fromEntries(Object.entries(tabs).map(([k, v]) => [k, v.length])) } };
+    }
+    if (base === '/contracts' && m === 'POST') {
+      const src = body.doc_id ? get('contract_docs', body.doc_id) : null;
+      const tf = tenantInput(body.tenant, true), v = contractInput(body, true);
+      const room = get('rooms', body.room_id);
+      if (!room) throw fail('Chưa chọn phòng');
+      const heldByThis = src?.kind === 'deposit' && String(src.data.room_id) === String(room.id);
+      if (room.status !== 'vacant' && !(room.status === 'reserved' && heldByThis))
+        throw fail(`Phòng ${room.code} ${{ occupied: 'đang có khách thuê', reserved: 'đã có người đặt cọc', maintenance: 'đang bảo trì' }[room.status] || 'không trống'}`, 'CONFLICT');
+      let t = body.tenant_id ? get('tenants', body.tenant_id) : null;
+      if (body.tenant_id && !t) throw fail('Không tìm thấy khách thuê');
+      const code = contractCode(body.code, t, v.signed_date);
+      t = t ? await saveTenant(t, tf) : create('tenants', tf);
+      const c = create('contracts', { ...v, code, room_id: room.id, tenant_id: t.id, owner_id: get('buildings', room.building_id)?.owner_id || all('owners')[0]?.id || 1, status: 'active' });
+      update('rooms', room.id, { status: 'occupied', current_contract_id: c.id });
+      if (body.declare_tamtru) create('tamtru_records', { tenant_id: t.id, contract_id: c.id, status: 'pending' });
+      if (src) {
+        update('contract_docs', src.id, { status: 'converted' });
+        // Khách cọc phòng này nhưng ký phòng khác → trả phòng đã giữ
+        if (src.kind === 'deposit' && !heldByThis) releaseRoom(src.data.room_id);
+      }
+      return { data: c };
+    }
+    if (base.match(/^\/contracts\/[\w-]+$/) && m === 'GET') {
+      const c = get('contracts', base.split('/')[2]);
+      if (!c) throw fail('Không tìm thấy hợp đồng', 'NOT_FOUND');
+      const t = get('tenants', c.tenant_id) || {}, room = get('rooms', c.room_id), building = room ? get('buildings', room.building_id) : null;
+      return { data: { contract: c, room, building, tenant: { ...t, ...await secret('tenant', t) }, owner: await ownerFull(c.owner_id) } };
+    }
+    if (base.match(/^\/contracts\/[\w-]+$/) && m === 'PUT') {
+      const c = get('contracts', base.split('/')[2]);
+      if (!c) throw fail('Không tìm thấy hợp đồng', 'NOT_FOUND');
+      const v = contractInput(body, true), t = get('tenants', c.tenant_id);
+      const code = body.code && body.code.trim() !== c.code ? contractCode(body.code) : c.code;
+      if (t) await saveTenant(t, tenantInput(body.tenant, false)); // khách nhập từ Excel có thể còn thiếu CCCD / SĐT
+      return { data: update('contracts', c.id, { ...v, code }) };
+    }
+    if (base.match(/^\/contracts\/[\w-]+\/renew$/) && m === 'POST') {
+      const c = get('contracts', base.split('/')[2]);
+      if (!c || c.status !== 'active') throw fail('Chỉ gia hạn được hợp đồng đang hiệu lực');
+      const end = body.end_date || '', rent = Number(body.rent);
+      if (!c.start_date) throw fail('Hợp đồng chưa có ngày bắt đầu — bấm Sửa để bổ sung trước khi gia hạn');
+      if (!isDate(end) || end <= (c.end_date || c.start_date)) throw fail('Ngày kết thúc mới phải sau ngày kết thúc hiện tại');
+      if (!(rent > 0)) throw fail('Giá thuê không hợp lệ');
+      return { data: update('contracts', c.id, { end_date: end, rent, duration_months: monthsBetween(c.start_date, end) }) };
     }
     if (base.match(/^\/contracts\/[\w-]+\/terminate$/)) {
-      const id = base.split('/')[2];
-      const c = get('contracts', id);
-      if (!c) throw { error: { code: 'NOT_FOUND', message: 'Không tìm thấy hợp đồng' } };
-      update('contracts', id, { status: 'ended', end_date: new Date().toISOString().slice(0,10) });
-      update('rooms', c.room_id, { status: 'vacant', current_contract_id: null });
+      const c = get('contracts', base.split('/')[2]), today = todayIso();
+      if (!c) throw fail('Không tìm thấy hợp đồng', 'NOT_FOUND');
+      if (c.status !== 'active') throw fail('Hợp đồng này đã kết thúc');
+      // Chưa tới ngày vào ở → huỷ, giữ nguyên thời hạn; còn lại → kết thúc hôm nay (hoặc giữ ngày hết hạn nếu đã qua)
+      if (c.start_date && c.start_date >= today) update('contracts', c.id, { status: 'cancelled' });
+      else update('contracts', c.id, { status: 'ended', end_date: c.end_date && c.end_date < today ? c.end_date : today });
+      releaseRoom(c.room_id, c.id);
       // Khách đã đăng ký tạm trú → chuyển sang "cần xoá tạm trú"
       all('tamtru_records')
         .filter(t => String(t.contract_id) === String(c.id) && t.status === 'done')
         .forEach(t => update('tamtru_records', t.id, { status: 'remove' }));
       return { data: { message: 'ended' } };
     }
-    if (base.match(/^\/contracts\/[\w-]+\/export$/)) {
-      return { data: { file_path: 'contracts/mock.docx', file_url: '#mock-contract.docx' }};
+
+    // --- Bản nháp & hợp đồng cọc ---
+    if (base === '/contract-docs' && m === 'POST' || base.match(/^\/contract-docs\/[\w-]+$/) && m === 'PUT') {
+      const old = m === 'PUT' ? get('contract_docs', base.split('/')[2]) : null;
+      if (m === 'PUT' && old?.status !== 'open') throw fail('Không tìm thấy bản nháp / hợp đồng cọc', 'NOT_FOUND');
+      const kind = old ? old.kind : body.kind === 'deposit' ? 'deposit' : 'draft';
+      const { kind: _k, doc_id, ...data } = body;
+      if (kind === 'deposit') {
+        Object.assign(data, contractInput(body, false), { tenant: tenantInput(body.tenant, true) });
+        if (!(data.deposit > 0)) throw fail('Chưa nhập tiền cọc');
+        if (!isDate(body.hold_until)) throw fail('Chưa nhập hạn giữ phòng');
+        if (isDate(data.signed_date) && body.hold_until < data.signed_date) throw fail('Hạn giữ phòng phải sau ngày ký');
+        const room = get('rooms', body.room_id), keep = old && String(old.data.room_id) === String(body.room_id);
+        if (!room) throw fail('Chưa chọn phòng');
+        if (!keep) {
+          if (room.status !== 'vacant') throw fail(`Phòng ${room.code} không còn trống`, 'CONFLICT');
+          if (old) releaseRoom(old.data.room_id);
+          update('rooms', room.id, { status: 'reserved' });
+        }
+      }
+      const code = kind === 'draft' ? (body.code || '').trim() : old?.code === (body.code || '').trim() && old ? old.code
+        : contractCode(body.code, body.tenant_id ? get('tenants', body.tenant_id) : null, data.signed_date, 'HDC');
+      data.code = code;
+      const rec = old ? update('contract_docs', old.id, { code, data }) : create('contract_docs', { kind, status: 'open', code, data });
+      return { data: rec };
+    }
+    if (base.match(/^\/contract-docs\/[\w-]+$/) && m === 'GET') {
+      const d = get('contract_docs', base.split('/')[2]);
+      if (!d) throw fail('Không tìm thấy bản nháp / hợp đồng cọc', 'NOT_FOUND');
+      const room = get('rooms', d.data.room_id), building = room ? get('buildings', room.building_id) : null;
+      const tenant = { ...d.data.tenant, ...await secret('doc', { id: d.id, cccd: d.data.tenant?.cccd }) };
+      return { data: { doc: d, contract: { ...d.data, code: d.code }, room, building, tenant, owner: await ownerFull(building?.owner_id) } };
+    }
+    if (base.match(/^\/contract-docs\/[\w-]+\/cancel$/) && m === 'POST') {
+      const d = get('contract_docs', base.split('/')[2]);
+      if (d?.status !== 'open') throw fail('Không tìm thấy bản nháp / hợp đồng cọc', 'NOT_FOUND');
+      update('contract_docs', d.id, { status: 'cancelled' });
+      if (d.kind === 'deposit') releaseRoom(d.data.room_id);
+      return { data: { message: 'ok' } };
+    }
+
+    // --- Chủ nhà (Bên A trên hợp đồng) ---
+    if (base === '/owner' && m === 'GET') return { data: await ownerFull(params.get('id')) };
+    if (base === '/owner' && m === 'PUT') {
+      const o = get('owners', body.id) || all('owners')[0];
+      if (!o) throw fail('Chưa có chủ nhà trong hệ thống');
+      const p = {};
+      ['name', 'phone', 'address', 'cccd', 'cccd_date', 'cccd_place', 'bank_holder', 'bank_account', 'bank_name'].forEach(k => { if (k in body) p[k] = String(body[k] ?? '').trim(); });
+      if ('name' in p && !p.name) throw fail('Thiếu họ tên chủ nhà');
+      if (p.cccd && !/^(\d{9}|\d{12})$/.test(p.cccd)) throw fail('Số căn cước phải có 12 số (CMND cũ: 9 số)');
+      const cur = await secret('owner', o);
+      ['cccd', 'bank_account'].forEach(k => { if (p[k] === (cur[k] || '')) delete p[k]; });
+      update('owners', o.id, p);
+      return { data: { message: 'ok' } };
     }
 
     // --- Invoices ---
@@ -900,14 +1086,17 @@
         if (!body.email || !body.name) throw { error: { code: 'VALIDATION', message: 'Thiếu tên hoặc email' } };
         if (all('users').some(x => x.email === body.email))
           throw { error: { code: 'DUPLICATE', message: 'Email đã tồn tại' } };
-        const { password, ...rest } = body; // không lưu mật khẩu trong demo
+        const { password, ...rest } = body;
+        if (DB) rest.password = password; // máy chủ băm bcrypt; bản demo không lưu mật khẩu
         const u = create('users', { ...rest, role_id: Number(body.role_id) || body.role_id, is_active: true });
         return { data: u };
       }
       const users = all('users').map(u => ({ ...u, role: all('roles').find(r => String(r.id) === String(u.role_id)) }));
       return { data: paginate(users) };
     }
-    if (base === '/permissions/roles') return { data: all('roles').map(r => ({ ...r, permissions: all('permissions').slice(0, r.slug === 'admin' ? all('permissions').length : 20) })) };
+    if (base === '/permissions/roles') return { data: all('roles').map(r => ({ ...r, permissions: DB
+      ? all('permissions').filter(p => (r.perms || []).includes(`${p.module}:${p.action}`))
+      : all('permissions').slice(0, r.slug === 'admin' ? all('permissions').length : 20) })) };
     if (base === '/permissions/list') return { data: all('permissions') };
 
     throw { error: { code: 'NOT_FOUND', message: 'Mock API chưa hỗ trợ: ' + path + ' (' + m + ')' } };
@@ -915,11 +1104,13 @@
 
   /* ---------- Reset DB (dev) ---------- */
   function reset() {
+    if (DB) { alert('Đang dùng PostgreSQL — không reset từ website. Dùng backup/restore của database.'); return; }
     Object.keys(localStorage).forEach(k => { if (k.startsWith(PFX)) localStorage.removeItem(k); });
     seed();
   }
 
   global.MockDB = { seed, reset, all, get, create, update, remove, api, can, currentUser, currentRole };
+  if (DB) global.MockDB.api = DB.wrap(api);
 
   seed();
 })(window);

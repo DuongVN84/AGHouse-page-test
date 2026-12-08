@@ -11,6 +11,10 @@ Quy ước số phiên bản: `X.0.0` thiết kế lại / đổi bảng màu ·
 
 <!-- releases -->
 
+## [2.2.0] - 2026-12-08
+- Thêm giao diện quản lý hợp đồng: soạn thảo kèm xem trước A4, mẫu hợp đồng, menu con; sửa cuộn ngang trên điện thoại
+
+
 ## [2.1.1] - 2026-12-05
 - Thêm bảng đối chiếu "Dữ liệu trên phiếu" (.field-table) trong cửa sổ kiểm tra hoá đơn
 

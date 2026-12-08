@@ -1,4 +1,4 @@
-/* AG^House.vn — style.css · version 2.1.1 · 2026-12-05 · Chủ đề "Vật liệu"
+/* AG^House.vn — style.css · version 2.2.0 · 2026-12-08 · Chủ đề "Vật liệu"
    Sơn hiệu ứng: CAM ĐẤT (terracotta) · BÊ TÔNG SÁNG (light concrete) · XANH LÁ (moss)
 
    File ĐANG DÙNG. Mọi bản đã phát hành nằm ở assets/css/versions/ (không sửa).
@@ -199,7 +199,7 @@ code, pre { font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px
 
 .app {
   display: grid;
-  grid-template-columns: var(--sidebar-w) 1fr;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -341,7 +341,7 @@ code, pre { font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px
 .month-picker svg:first-child { color: var(--terra-600); }
 
 .search {
-  flex: 1; max-width: 680px;
+  flex: 1; min-width: 0; max-width: 680px;
   display: flex; align-items: center; gap: 10px;
   padding: 0 14px;
   background: var(--plaster);
@@ -352,7 +352,7 @@ code, pre { font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px
 }
 .search:focus-within { border-color: var(--terra-500); box-shadow: var(--ring); }
 .search svg { color: var(--text-400); }
-.search input { flex: 1; border: 0; outline: none; background: transparent; color: var(--text-900); }
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text-900); }
 .search input::placeholder { color: var(--text-400); }
 
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
@@ -979,6 +979,46 @@ table.data a.cell-link, table.data td a { text-decoration-color: var(--accent-li
 @media (max-width: 900px) { .review-grid { grid-template-columns: 1fr; } .review-image { max-height: none; } }
 
 /* ============================================================
+   11c. HỢP ĐỒNG: soạn thảo + xem trước A4, mẫu hợp đồng
+   ============================================================ */
+.nav-sub__item.is-on { color: #FFFFFF; font-weight: 700; }
+.contract-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.contract-layout fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.contract-layout .form-section:first-child { margin-top: 0; }
+.contract-layout .form-grid { margin-top: 14px; }
+.contract-layout a { color: var(--accent); text-decoration: underline; }
+.check-line { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.check-line input { width: 17px; height: 17px; accent-color: var(--accent); }
+.id-slot { border: 1.5px dashed var(--concrete-400); border-radius: 10px; padding: 12px; background: var(--wash-concrete); }
+.id-slot > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 13.5px; }
+.id-slot > div span { color: var(--text-500); font-size: 12.5px; }
+.id-slot > div span.is-ok { color: var(--moss-700); font-weight: 700; }
+.id-slot > div span.is-bad { color: #8E2A1C; font-weight: 700; }
+.id-slot .btn { width: 100%; background: #FFFFFF; cursor: pointer; }
+.doc-preview {
+  position: sticky; top: calc(var(--topbar-h) + 14px); display: flex; flex-direction: column;
+  height: calc(100vh - var(--topbar-h) - 32px); min-height: 420px;
+  border: 1px solid var(--concrete-200); border-radius: var(--r-lg); overflow: hidden;
+  background: var(--plaster); box-shadow: var(--shadow);
+}
+.doc-preview__head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; flex-wrap: wrap; }
+.doc-preview__bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 14px; background: var(--moss-900); color: #E9EDE4; font-size: 12.5px; }
+.doc-preview__bar > div { display: flex; align-items: center; gap: 4px; }
+.doc-preview__bar button { min-width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }
+.doc-preview__bar button:hover { background: rgba(255, 255, 255, .14); }
+.doc-preview__body { flex: 1; overflow: auto; padding: 16px; background: var(--concrete-500); }
+.doc-preview__body canvas { display: block; width: calc(100% * var(--zoom, 1)); max-width: calc(794px * var(--zoom, 1)); height: auto; margin: 0 auto 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+.row-act button.txt { font-size: 10px; font-weight: 800; letter-spacing: .3px; }
+.tpl-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--border-soft); border-radius: var(--r); background: #FFFFFF; flex-wrap: wrap; }
+.tpl-row > div:nth-child(2) { flex: 1; min-width: 200px; }
+.tpl-row .cell-muted { font-size: 12.5px; }
+.tpl-row__icon { font-size: 26px; }
+.tpl-row__act { display: flex; gap: 8px; align-items: center; }
+.pagination__nav button:disabled { opacity: .4; cursor: default; }
+.pagination__nav span { align-self: center; padding: 0 2px; }
+@media (max-width: 1180px) { .contract-layout { grid-template-columns: 1fr; } .doc-preview { position: static; height: 80vh; } }
+
+/* ============================================================
    12. RESPONSIVE
    ============================================================ */
 @media (max-width: 1100px) {
@@ -991,7 +1031,7 @@ table.data a.cell-link, table.data td a { text-decoration-color: var(--accent-li
   .sidebar__logo { justify-content: center; padding: 4px 0 18px; }
   .sidebar__logo .logo-text,
   .nav-item__label, .nav-item__chev,
-  .sidebar__upgrade, .nav-sub { display: none; }
+  .sidebar__upgrade, .nav-sub, .nav-item.is-open + .nav-sub { display: none; }
   .nav-item { justify-content: center; padding: 10px 0; }
   .nav-item.is-active::before { display: none; }
   .content { padding: 18px; }
@@ -1000,7 +1040,7 @@ table.data a.cell-link, table.data td a { text-decoration-color: var(--accent-li
 }
 @media (max-width: 560px) {
   .topbar { padding: 10px 14px; gap: 10px; }
-  .month-picker span, .user-chip { display: none; }
+  .month-picker span, .user-chip, .topbar__right > .pill { display: none; }
   .banner { flex-direction: column; align-items: flex-start; }
   .content { padding: 14px 12px 32px; }
   .search-mini { max-width: none; margin-left: 0; }

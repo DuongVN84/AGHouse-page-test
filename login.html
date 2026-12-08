@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Đăng nhập — AG^House.vn</title>
-<link rel="stylesheet" href="assets/styles.css?v=202612052127"/>
+<link rel="stylesheet" href="assets/styles.css?v=202612081106"/>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml"/>
 <style>
 /* Màu lấy từ biến của style.css đang dùng; giá trị sau dấu phẩy là màu dự phòng (bản v1) */
@@ -35,7 +35,7 @@ body { background: var(--paint-moss, linear-gradient(135deg, #4F6DF5, #EC4899));
         <div id="err" style="color:#C00000;margin-top:8px;font-size:13px"></div>
         <button type="submit" class="btn btn--primary btn--lg" style="margin-top:16px;width:100%">Đăng nhập</button>
     </form>
-    <div style="text-align:center;margin-top:16px;font-size:12px;color:#64748B;line-height:1.6">
+    <div id="demoHint" style="text-align:center;margin-top:16px;font-size:12px;color:#64748B;line-height:1.6">
         <strong>Tài khoản mẫu (demo):</strong><br>
         admin@aghouse.vn — Chủ nhà<br>
         manager@aghouse.vn — Quản lý toà<br>
@@ -44,12 +44,16 @@ body { background: var(--paint-moss, linear-gradient(135deg, #4F6DF5, #EC4899));
     </div>
 </div>
 
-<script src="assets/master-raw.js?v=202612052127"></script>
-<script src="assets/master-import.js?v=202612052127"></script>
-<script src="assets/mock-db.js?v=202612052127"></script>
-<script src="assets/aghouse.js?v=202612052127"></script>
+<script src="assets/master-raw.js?v=202612081106"></script>
+<script src="assets/master-import.js?v=202612081106"></script>
+<script src="assets/mock-db.js?v=202612081106"></script>
+<script src="assets/aghouse.js?v=202612081106"></script>
 <script>
 if (MockDB.currentUser()) location.replace('index.html');
+if (window.AG_DB) { // PostgreSQL: mật khẩu thật, không gợi ý tài khoản demo
+    document.getElementById('demoHint').remove();
+    document.querySelector('[name=password]').value = '';
+}
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);

@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Cài đặt — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612052127"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="settings">
 <div class="page-head"><div><h1>Cài đặt hệ thống</h1>
@@ -85,18 +85,18 @@
     <a href="import-report.html" class="btn btn--ghost">Xem báo cáo nhập dữ liệu →</a>
 </div>
 
-<div class="form-section">
+<div id="demoData" class="form-section">
     <h3 class="form-section__title">🧹 Dữ liệu demo</h3>
     <p class="form-section__sub">Trên môi trường demo tĩnh này, data được lưu ở localStorage trình duyệt. Có thể reset về mặc định (sẽ đăng xuất).</p>
     <button class="btn btn--ghost" onclick="if(confirm('Reset toàn bộ data về mặc định?')){MockDB.reset();location.reload()}">🔄 Reset dữ liệu demo</button>
 </div>
 
-<script src="../assets/css/versions.js?v=202612052127"></script>
-<script src="../assets/master-raw.js?v=202612052127"></script>
-<script src="../assets/master-import.js?v=202612052127"></script>
-<script src="../assets/mock-db.js?v=202612052127"></script>
-<script src="../assets/aghouse.js?v=202612052127"></script>
-<script src="../assets/layout.js?v=202612052127"></script>
+<script src="../assets/css/versions.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612081106"></script>
+<script src="../assets/master-import.js?v=202612081106"></script>
+<script src="../assets/mock-db.js?v=202612081106"></script>
+<script src="../assets/aghouse.js?v=202612081106"></script>
+<script src="../assets/layout.js?v=202612081106"></script>
 <script>
 const form = document.getElementById('settingsForm');
 const NUMERIC = ['default_elec_price', 'default_water_price_person', 'default_water_price_m3', 'invoice_due_day', 'late_fee_pct', 'session_timeout_min'];
@@ -129,9 +129,11 @@ document.getElementById('waterMode').addEventListener('change', syncWaterMode);
         location.href = u.toString();
     });
 })();
+if (window.AG_DB) document.getElementById('demoData').remove();
 AG.api('/import/report').then(({ data: r }) => {
     document.getElementById('importSummary').textContent = r
         ? `Đang dùng dữ liệu thật từ ${r.files.length} file Excel (kỳ ${r.periods.join(', ')}): ${r.counts.buildings} toà, ${r.counts.rooms} phòng, ${r.counts.tenants} khách. ${r.by_level.error || 0} lỗi, ${r.by_level.warning || 0} cảnh báo.`
+        : window.AG_DB ? 'Đang dùng PostgreSQL — dữ liệu đọc/ghi trực tiếp vào database, không dùng file Excel.'
         : 'Chưa có dữ liệu Excel — đang dùng dữ liệu demo. Chạy tools\\export-master-data.ps1 để nhập.';
 });
 form.addEventListener('submit', async (e) => {

@@ -1,0 +1,179 @@
+<#
+  AG^House - May chu noi website voi PostgreSQL (chi nghe tren localhost).
+  Khong can cai them gi: PowerShell 5.1 + psql.exe cua PostgreSQL.
+
+  Chay:  start-database.cmd   (hoac: powershell -ExecutionPolicy Bypass -File server\server.ps1)
+  Cau hinh: server\config.local.json (tu tao lan dau, KHONG commit - co mat khau DB va khoa ma hoa CCCD)
+
+  Chi phuc vu index.html, login.html, /pages va /assets. Khi phuc vu HTML, chen server\client.js
+  de website doc/ghi PostgreSQL thay cho localStorage. Ban tren GitHub Pages khong bi anh huong.
+  File chi dung ky tu ASCII (PowerShell 5.1 doc file khong BOM theo ANSI).
+#>
+param([string]$Config = (Join-Path $PSScriptRoot 'config.local.json'), [switch]$NoBrowser, [switch]$SetPassword)
+$ErrorActionPreference = 'Stop'
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\')
+$utf8 = New-Object Text.UTF8Encoding($false)
+
+function New-Secret([int]$n) {
+  $b = New-Object byte[] $n; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($b); $rng.Dispose()
+  return -join ($b | ForEach-Object { $_.ToString('x2') })
+}
+if (-not (Test-Path $Config)) {
+  $c = Get-Content (Join-Path $PSScriptRoot 'config.example.json') -Raw | ConvertFrom-Json
+  $sec = Read-Host "Mat khau PostgreSQL cua user '$($c.user)'" -AsSecureString
+  $c.password = (New-Object Net.NetworkCredential('', $sec)).Password
+  $c.cccd_key = New-Secret 32
+  [IO.File]::WriteAllText($Config, ($c | ConvertTo-Json), $utf8)
+}
+$cfg = [IO.File]::ReadAllText($Config, $utf8) | ConvertFrom-Json
+$psql = $cfg.psql
+if (-not (Test-Path $psql)) { throw "Khong thay psql.exe: $psql (sua trong $Config)" }
+
+# Chay SQL qua stdin cua psql. Tra ve @{ ok; out; state; message; detail; constraint }
+function Invoke-Sql([string]$sql, [string]$file) {
+  $si = New-Object Diagnostics.ProcessStartInfo $psql
+  $si.Arguments = "-w -X -q -A -t -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -h $($cfg.host) -p $($cfg.port) -U $($cfg.user) -d $($cfg.database) -f " + $(if ($file) { '"' + $file + '"' } else { '-' })
+  $si.UseShellExecute = $false; $si.CreateNoWindow = $true
+  $si.RedirectStandardInput = $true; $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true
+  $si.StandardOutputEncoding = $utf8; $si.StandardErrorEncoding = $utf8
+  $si.EnvironmentVariables['PGPASSWORD'] = [string]$cfg.password
+  $si.EnvironmentVariables['PGCLIENTENCODING'] = 'UTF8'
+  $si.EnvironmentVariables['PGCONNECT_TIMEOUT'] = '5'
+  $si.EnvironmentVariables['PGOPTIONS'] = '-c TimeZone=Asia/Ho_Chi_Minh -c standard_conforming_strings=on'
+  $p = [Diagnostics.Process]::Start($si)
+  $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+  try { if ($sql) { $b = $utf8.GetBytes($sql); $p.StandardInput.BaseStream.Write($b, 0, $b.Length); $p.StandardInput.BaseStream.Flush() } } catch {}
+  try { $p.StandardInput.Close() } catch {}
+  $p.WaitForExit()
+  $r = @{ ok = ($p.ExitCode -eq 0); out = $out.Result.Trim(); state = ''; message = ''; detail = ''; constraint = '' }
+  if (-not $r.ok) {
+    $e = $err.Result
+    if ($e -match '(?m)ERROR:\s+(\w{5}):\s+(.*?)\r?$') { $r.state = $Matches[1]; $r.message = $Matches[2] } else { $r.state = 'NODB'; $r.message = $e.Trim() }
+    if ($e -match '(?m)^DETAIL:\s+(.*?)\r?$') { $r.detail = $Matches[1] }
+    if ($e -match '(?m)^CONSTRAINT NAME:\s+(.*?)\r?$') { $r.constraint = $Matches[1] }
+  }
+  $p.Dispose()
+  return $r
+}
+# Chuoi -> literal SQL an toan (standard_conforming_strings = on: chi can nhan doi dau nhay)
+function Quote-Sql([string]$s) { return "'" + $s.Replace("`0", '').Replace("'", "''") + "'" }
+
+$r = Invoke-Sql '' (Join-Path $PSScriptRoot 'schema.sql')
+if (-not $r.ok) { Write-Host "KHONG KET NOI DUOC PostgreSQL $($cfg.user)@$($cfg.host):$($cfg.port)/$($cfg.database)" -ForegroundColor Red; Write-Host "$($r.state) $($r.message)"; exit 1 }
+
+if ($SetPassword) {
+  $email = Read-Host 'Email tai khoan (vd admin@aghouse.vn)'
+  $a = (New-Object Net.NetworkCredential('', (Read-Host 'Mat khau moi (it nhat 8 ky tu)' -AsSecureString))).Password
+  $b = (New-Object Net.NetworkCredential('', (Read-Host 'Nhap lai' -AsSecureString))).Password
+  if ($a -cne $b) { Write-Host 'Hai lan nhap khong giong nhau.' -ForegroundColor Red; exit 1 }
+  if ($a.Length -lt 8) { Write-Host 'Mat khau qua ngan.' -ForegroundColor Red; exit 1 }
+  $r = Invoke-Sql ("UPDATE public.users SET password_hash = web.hash_password(" + (Quote-Sql $a) + ") WHERE lower(email) = lower(" + (Quote-Sql $email) + ") AND deleted_at IS NULL RETURNING email;")
+  if ($r.ok -and $r.out) { Write-Host "Da dat mat khau cho $($r.out)" -ForegroundColor Green; exit 0 }
+  Write-Host "Khong tim thay tai khoan $email. $($r.message)" -ForegroundColor Red; exit 1
+}
+
+$sessions = @{}     # token -> @{ uid; expires }
+$ttl = [TimeSpan]::FromHours(8)
+$mime = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'; '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.ico' = 'image/x-icon' }
+$origin = "http://localhost:$($cfg.web_port)"
+
+function Send-Bytes($ctx, [int]$status, [string]$type, [byte[]]$bytes) {
+  $res = $ctx.Response
+  $res.StatusCode = $status; $res.ContentType = $type
+  $res.Headers['Cache-Control'] = 'no-store'; $res.Headers['X-Content-Type-Options'] = 'nosniff'; $res.Headers['X-Frame-Options'] = 'SAMEORIGIN'
+  $res.ContentLength64 = $bytes.Length
+  if ($ctx.Request.HttpMethod -ne 'HEAD') { $res.OutputStream.Write($bytes, 0, $bytes.Length) }
+  $res.Close()
+}
+function Send-Json($ctx, [int]$status, [string]$json) { Send-Bytes $ctx $status 'application/json; charset=utf-8' ($utf8.GetBytes($json)) }
+function Send-Error($ctx, [int]$status, $r) {
+  Send-Json $ctx $status (@{ error = @{ code = $r.state; message = $r.message; detail = $r.detail; constraint = $r.constraint } } | ConvertTo-Json -Compress)
+}
+function Send-SqlResult($ctx, $r) {
+  if ($r.ok) { Send-Json $ctx 200 $r.out; return }
+  $map = @{ AG401 = 401; AG403 = 403; AG409 = 409; NODB = 503 }
+  $st = $map[$r.state]; if (-not $st) { $st = 422 }
+  if ($st -ge 422) { Write-Host ("  ! {0} {1}" -f $r.state, $r.message) -ForegroundColor Yellow }
+  Send-Error $ctx $st $r
+}
+
+function Invoke-Api($ctx, [string]$path) {
+  $req = $ctx.Request
+  $ck = $req.Cookies['ag_session']; $token = if ($ck) { $ck.Value } else { '' }
+  $s = if ($token) { $sessions[$token] } else { $null }
+  if ($s -and $s.expires -lt [DateTime]::UtcNow) { $sessions.Remove($token); $s = $null }
+  $body = ''
+  if ($req.HttpMethod -eq 'POST') {
+    # Chan trang web khac gui lenh thay nguoi dung
+    if ($req.Headers['X-AG-Client'] -ne '1' -or ($req.Headers['Origin'] -and $req.Headers['Origin'] -ne $origin)) { Send-Error $ctx 403 @{ state = 'ORIGIN' }; return }
+    if ($req.ContentLength64 -gt 10MB) { Send-Error $ctx 413 @{ state = 'TOO_LARGE' }; return }
+    $sr = New-Object IO.StreamReader($req.InputStream, $utf8); $body = $sr.ReadToEnd(); $sr.Dispose()
+  }
+  $route = "$($req.HttpMethod) $path"
+  if ($route -eq 'POST /api/login') {
+    $r = Invoke-Sql ('SELECT web.login(' + (Quote-Sql $body) + '::jsonb);')
+    if (-not $r.ok) { Send-SqlResult $ctx $r; return }
+    if (-not $r.out) { Start-Sleep -Milliseconds 700; Send-Error $ctx 401 @{ state = 'INVALID' }; return }
+    $t = New-Secret 32
+    $sessions[$t] = @{ uid = [long]$r.out; expires = [DateTime]::UtcNow + $ttl }
+    $ctx.Response.Headers.Add('Set-Cookie', "ag_session=$t; Path=/; HttpOnly; SameSite=Strict")
+    Send-SqlResult $ctx (Invoke-Sql "SELECT web.snapshot($([long]$r.out));"); return
+  }
+  if ($route -eq 'POST /api/logout') {
+    if ($token) { $sessions.Remove($token) }
+    $ctx.Response.Headers.Add('Set-Cookie', 'ag_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
+    Send-Json $ctx 200 '{}'; return
+  }
+  if (-not $s) { Send-Error $ctx 401 @{ state = 'AG401' }; return }
+  $s.expires = [DateTime]::UtcNow + $ttl
+  if ($route -eq 'GET /api/state') { Send-SqlResult $ctx (Invoke-Sql "SELECT web.snapshot($($s.uid));"); return }
+  if ($route -eq 'GET /api/secret') {
+    $kind = [string]$req.QueryString['kind']; $id = [string]$req.QueryString['id']
+    if ($kind -notmatch '^(tenant|doc|owner)$' -or $id -notmatch '^\d{1,18}$') { Send-Error $ctx 400 @{ state = 'AG400' }; return }
+    Send-SqlResult $ctx (Invoke-Sql ("SELECT web.secret($($s.uid), '$kind', $id, " + (Quote-Sql $cfg.cccd_key) + ');')); return
+  }
+  if ($route -eq 'POST /api/changes') {
+    Send-SqlResult $ctx (Invoke-Sql ("SELECT web.commit($($s.uid), " + (Quote-Sql $body) + '::jsonb, ' + (Quote-Sql $cfg.cccd_key) + ');')); return
+  }
+  Send-Error $ctx 404 @{ state = 'NOT_FOUND' }
+}
+
+function Invoke-Static($ctx, [string]$path) {
+  if ($path -eq '/') { $path = '/index.html' }
+  if ($path -eq '/server/client.js') { Send-Bytes $ctx 200 $mime['.js'] ([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'client.js'))); return }
+  # Du lieu Excel khong dung khi da co PostgreSQL - khong phat ra ngoai
+  if ($path -eq '/assets/master-raw.js') { Send-Bytes $ctx 200 $mime['.js'] ($utf8.GetBytes('/* PostgreSQL mode */')); return }
+  $full = [IO.Path]::GetFullPath((Join-Path $root $path.TrimStart('/').Replace('/', '\')))
+  $rel = if ($full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { $full.Substring($root.Length + 1) } else { '' }
+  $type = $mime[[IO.Path]::GetExtension($full).ToLower()]
+  if ($rel -notmatch '^(index\.html|login\.html|pages\\[\w-]+\.html|assets\\[\w\\.-]+)$' -or -not $type -or -not [IO.File]::Exists($full)) {
+    Send-Bytes $ctx 404 'text/plain; charset=utf-8' ($utf8.GetBytes('404')); return
+  }
+  $bytes = [IO.File]::ReadAllBytes($full)
+  if ($full.EndsWith('.html')) {
+    $html = $utf8.GetString($bytes); $i = $html.IndexOf('</head>')
+    $bytes = $utf8.GetBytes($html.Insert($i, '<script src="/server/client.js"></script>'))
+  }
+  Send-Bytes $ctx 200 $type $bytes
+}
+
+$listener = New-Object Net.HttpListener
+$listener.Prefixes.Add("$origin/")
+try { $listener.Start() } catch { Write-Host "Cong $($cfg.web_port) dang ban (may chu da chay roi?). $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
+Write-Host "PostgreSQL: $($cfg.user)@$($cfg.host):$($cfg.port)/$($cfg.database)" -ForegroundColor Green
+Write-Host "Website   : $origin/   (giu cua so nay mo; Ctrl+C de dung)" -ForegroundColor Green
+if (-not $NoBrowser) { Start-Process "$origin/" }
+try {
+  while ($listener.IsListening) {
+    $task = $listener.GetContextAsync()
+    while (-not $task.Wait(300)) {}      # cho phep Ctrl+C
+    $ctx = $task.Result
+    try {
+      $path = $ctx.Request.Url.AbsolutePath
+      if ($path.StartsWith('/api/')) { Invoke-Api $ctx $path } else { Invoke-Static $ctx ([Uri]::UnescapeDataString($path)) }
+    } catch {
+      Write-Host "  ! $($_.Exception.Message)" -ForegroundColor Yellow
+      try { $ctx.Response.StatusCode = 500; $ctx.Response.Close() } catch {}
+    }
+  }
+} finally { $listener.Close() }

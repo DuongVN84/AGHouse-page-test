@@ -1,81 +1,150 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Hợp đồng — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612052127"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="contracts">
 <div class="page-head">
-    <div><h1>Hợp đồng</h1><div class="sub" id="totalLabel">0 đang hiệu lực</div></div>
+    <div><h1>Hợp đồng</h1><div class="sub" id="totalLabel">Đang tải…</div></div>
     <div class="page-head__actions">
         <a href="contract-templates.html" class="btn btn--ghost">📄 Mẫu hợp đồng</a>
-        <a href="#" class="btn btn--primary" onclick="AG.toast('Mở form tạo HĐ — GĐ 2');return false">+ Hợp đồng</a>
+        <a href="contract-form.html?type=deposit" class="btn btn--ghost" data-can="create">🤝 Hợp đồng cọc</a>
+        <a href="contract-form.html" class="btn btn--primary" data-can="create">+ Hợp đồng</a>
     </div>
 </div>
 <div class="table-wrap">
     <div class="table-toolbar">
         <div class="tabs">
-            <button class="tab is-on" data-tab="active">Đang hiệu lực <span class="tab__count" id="cntActive">0</span></button>
-            <button class="tab" data-tab="ending_soon">Sắp hết hạn <span class="tab__count" id="cntEnding">0</span></button>
-            <button class="tab" data-tab="ended">Đã kết thúc <span class="tab__count" id="cntEnded">0</span></button>
+            <button class="tab" data-tab="active">Đang hiệu lực <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="ending_soon">Sắp hết hạn <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="ended">Đã kết thúc <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="deposit">Hợp đồng cọc <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="draft">Bản nháp <span class="tab__count">0</span></button>
         </div>
-        <div class="search-mini"><input type="text" id="searchInput" placeholder="Số hợp đồng, tên..."/></div>
+        <div class="search-mini"><input type="search" id="searchInput" aria-label="Tìm hợp đồng" placeholder="Số hợp đồng, tên, phòng..."/></div>
     </div>
     <table class="data">
-        <thead><tr><th>Phòng</th><th>Khách thuê</th><th>Số hợp đồng</th><th>Từ</th><th>Đến</th><th>Trạng thái</th><th></th></tr></thead>
+        <thead><tr><th>Phòng</th><th>Khách thuê</th><th>Số hợp đồng</th><th>Từ</th><th id="thTo">Đến</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody id="tbody"><tr><td colspan="7" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
     </table>
+    <div class="pagination"><span id="pgInfo"></span><div class="pagination__nav" id="pgNav"></div></div>
 </div>
-<script src="../assets/master-raw.js?v=202612052127"></script>
-<script src="../assets/master-import.js?v=202612052127"></script>
-<script src="../assets/mock-db.js?v=202612052127"></script>
-<script src="../assets/aghouse.js?v=202612052127"></script>
-<script src="../assets/layout.js?v=202612052127"></script>
+
+<div class="modal" id="renewModal"><div class="modal__dialog" style="max-width:460px">
+    <div class="modal__head"><h3 id="rnTitle">Gia hạn hợp đồng</h3><button type="button" class="modal__close" aria-label="Đóng" onclick="AG.closeModal('renewModal')">×</button></div>
+    <form id="renewForm">
+        <p class="cell-muted" id="rnInfo" style="margin-bottom:12px"></p>
+        <div class="form-grid form-grid--2">
+            <label class="field"><span class="field__label">Gia hạn đến ngày</span><input type="date" name="end_date" required class="field__input"/></label>
+            <label class="field"><span class="field__label">Giá thuê mới (₫/tháng)</span><input type="number" min="1" name="rent" required class="field__input"/></label>
+        </div>
+        <div class="form-actions"><button type="button" class="btn btn--ghost" onclick="AG.closeModal('renewModal')">Huỷ</button><button class="btn btn--primary">Gia hạn</button></div>
+    </form>
+</div></div>
+
+<script src="../assets/master-raw.js?v=202612081106"></script>
+<script src="../assets/master-import.js?v=202612081106"></script>
+<script src="../assets/mock-db.js?v=202612081106"></script>
+<script src="../assets/aghouse.js?v=202612081106"></script>
+<script src="../assets/contract-doc.js?v=202612081106"></script>
+<script src="../assets/contract-owner.js?v=202612081106"></script>
+<script src="../assets/layout.js?v=202612081106"></script>
 <script>
-let currentTab = 'active';
-async function load(tab = 'active', q = '') {
-    currentTab = tab;
-    document.querySelectorAll('.tab[data-tab]').forEach(t => t.classList.toggle('is-on', t.dataset.tab === tab));
-    const params = new URLSearchParams({ tab });
-    if (q) params.set('search', q);
-    const { data } = await AG.api('/contracts?' + params);
-    const rows = data.data || data;
-    document.getElementById('cnt' + {active:'Active', ending_soon:'Ending', ended:'Ended'}[tab]).textContent = rows.length;
-    document.getElementById('totalLabel').textContent = `${rows.length} ${{'active':'đang hiệu lực','ending_soon':'sắp hết hạn','ended':'đã kết thúc'}[tab]}`;
-    document.getElementById('tbody').innerHTML = rows.length ? rows.map(c => {
-        const pill = c.is_overdue ? 'pill--red' : c.status === 'active' ? 'pill--green' : 'pill--grey';
-        const statusLabel = c.is_overdue ? 'Quá hạn' : ({'active':'Đang HL','ended':'Đã KT'}[c.status] || c.status);
-        return `<tr>
-            <td class="cell-strong">${AG.esc(c.room?.building?.name || '')}/${AG.esc(c.room?.code || '')}</td>
-            <td>${AG.esc(c.tenant?.name || '')}${c.tenant?.phone ? ` <span class="cell-muted">(${AG.esc(c.tenant.phone)})</span>` : ''}</td>
-            <td class="cell-muted" style="font-family:monospace;font-size:12px">${AG.esc(c.code)}</td>
-            <td>${AG.fmt.date(c.start_date)}</td>
-            <td>${AG.fmt.date(c.end_date)}</td>
-            <td><span class="pill ${pill}">${AG.esc(statusLabel)}</span></td>
-            <td><div class="row-act">
-                <button title="Xuất Word" onclick="exportC('${AG.esc(c.id)}')">📄</button>
-                ${c.status === 'active' ? `<button class="danger" onclick="terminate('${AG.esc(c.id)}')" title="Kết thúc">⏹</button>` : ''}
-            </div></td>
-        </tr>`;
-    }).join('') : `<tr><td colspan="7"><div class="empty-state">
-        <div style="font-size:48px">📄</div>
-        <div class="empty-state__title">Chưa có hợp đồng ${ {'active':'đang hiệu lực','ending_soon':'sắp hết hạn','ended':'đã kết thúc'}[tab] }</div>
-    </div></td></tr>`;
+const PER = 20, $ = (id) => document.getElementById(id);
+const NAMES = { active: 'đang hiệu lực', ending_soon: 'sắp hết hạn', ended: 'đã kết thúc', deposit: 'hợp đồng cọc', draft: 'bản nháp' };
+const canEdit = MockDB.can('contracts', 'edit'), canCreate = MockDB.can('contracts', 'create');
+if (!canCreate) document.querySelectorAll('[data-can=create]').forEach(e => e.remove());
+let tab = NAMES[AG.qs('tab')] ? AG.qs('tab') : 'active', rows = [], page = 1, seq = 0;
+
+async function load(keepPage) {
+    const n = ++seq, params = new URLSearchParams({ tab, search: $('searchInput').value });
+    try {
+        const { data } = await AG.api('/contracts?' + params);
+        if (n !== seq) return; // đã có lượt tải mới hơn
+        rows = data.data; if (!keepPage) page = 1;
+        document.querySelectorAll('.tab[data-tab]').forEach(t => { t.classList.toggle('is-on', t.dataset.tab === tab); t.querySelector('.tab__count').textContent = data.counts[t.dataset.tab]; });
+        $('totalLabel').textContent = `${data.counts[tab]} ${NAMES[tab]}`;
+        $('thTo').textContent = tab === 'deposit' ? 'Giữ phòng đến' : 'Đến';
+        render();
+    } catch (err) { $('tbody').innerHTML = `<tr><td colspan="7"><div class="empty-state">${AG.esc(err.error?.message || 'Lỗi tải hợp đồng')}</div></td></tr>`; }
 }
-async function exportC(id) {
-    await AG.api(`/contracts/${encodeURIComponent(id)}/export`, { method: 'POST' });
-    AG.toast('Đã tạo file Word (demo)', 'success');
+function status(c) {
+    if (c.kind === 'draft') return ['Bản nháp', 'pill--grey'];
+    if (c.kind === 'deposit') return c.is_overdue ? ['Quá hạn giữ', 'pill--red'] : ['Đang giữ phòng', 'pill--pink'];
+    if (c.status === 'cancelled') return ['Đã huỷ', 'pill--grey'];
+    if (c.status === 'ended') return ['Đã kết thúc', 'pill--grey'];
+    if (c.is_overdue) return ['Quá hạn', 'pill--red'];
+    return tab === 'ending_soon' ? ['Sắp hết hạn', 'pill--amber'] : ['Đang hiệu lực', 'pill--green'];
+}
+function actions(c) {
+    const id = AG.esc(c.id), b = (t, i, f, cls = '') => `<button type="button" title="${t}" aria-label="${t}" class="${cls}" onclick="${f}('${id}')">${i}</button>`;
+    if (c.kind) return (canEdit ? b(c.kind === 'draft' ? 'Soạn tiếp' : 'Xem / sửa', '✎', 'openDoc') : '')
+        + (c.kind === 'deposit' ? (canCreate ? b('Lập hợp đồng thuê', '📝', 'convert') : '') + b('Tải Word', 'DOC', 'word', 'txt') + b('Tải PDF', 'PDF', 'pdf', 'txt') : '')
+        + (canEdit ? b(c.kind === 'draft' ? 'Xoá bản nháp' : 'Huỷ cọc', '🗑', 'cancelDoc', 'danger') : '');
+    return b(canEdit && c.status === 'active' ? 'Xem / sửa' : 'Xem', canEdit && c.status === 'active' ? '✎' : '👁', 'openC') + b('Tải Word', 'DOC', 'word', 'txt') + b('Tải PDF', 'PDF', 'pdf', 'txt')
+        + (canEdit && c.status === 'active' ? b('Gia hạn', '🔁', 'renew') + b('Kết thúc hợp đồng', '⏹', 'terminate', 'danger') : '');
+}
+function render() {
+    const pages = Math.max(1, Math.ceil(rows.length / PER)); page = Math.min(page, pages);
+    const from = (page - 1) * PER, list = rows.slice(from, from + PER);
+    $('tbody').innerHTML = list.length ? list.map(c => {
+        const [label, cls] = status(c), href = c.kind ? `contract-form.html?doc=${encodeURIComponent(c.id)}` : `contract-form.html?id=${encodeURIComponent(c.id)}`;
+        return `<tr>
+            <td class="cell-strong">${c.room ? AG.esc((c.room.building?.name || '') + ' / ' + c.room.code) : '—'}</td>
+            <td>${AG.esc(c.tenant?.name || '—')}${c.tenant?.phone ? ` <span class="cell-muted">(${AG.esc(c.tenant.phone)})</span>` : ''}</td>
+            <td><a href="${href}" style="font-family:monospace;font-size:12.5px">${AG.esc(c.code || '(chưa có số)')}</a></td>
+            <td>${AG.fmt.date(c.start_date)}</td><td>${AG.fmt.date(c.end_date)}</td>
+            <td><span class="pill ${cls}">${label}</span></td>
+            <td><div class="row-act">${actions(c)}</div></td></tr>`;
+    }).join('') : `<tr><td colspan="7"><div class="empty-state"><div style="font-size:48px">🗂️</div>
+        <div class="empty-state__title">${$('searchInput').value.trim() ? 'Không tìm thấy hợp đồng phù hợp' : tab === 'deposit' || tab === 'draft' ? `Chưa có ${NAMES[tab]} nào.` : `Chưa có hợp đồng nào ${NAMES[tab]}.`}</div></div></td></tr>`;
+    $('pgInfo').innerHTML = `Hiển thị <b>${rows.length ? from + 1 : 0} – ${from + list.length}</b> trong <b>${rows.length}</b> hợp đồng`;
+    const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter(p => p >= 1 && p <= pages);
+    const btn = (p, t, on, off) => `<button type="button" ${on ? 'class="is-on" aria-current="page"' : ''} ${off ? 'disabled' : ''} onclick="go(${p})">${t}</button>`;
+    $('pgNav').innerHTML = btn(page - 1, '‹', false, page === 1) + nums.map((p, i) => (i && p - nums[i - 1] > 1 ? '<span>…</span>' : '') + btn(p, p, p === page)).join('') + btn(page + 1, '›', false, page === pages);
+}
+function go(p) { page = p; render(); }
+const row = (id) => rows.find(c => String(c.id) === String(id));
+const openC = (id) => location.href = 'contract-form.html?id=' + encodeURIComponent(id);
+const openDoc = (id) => location.href = 'contract-form.html?doc=' + encodeURIComponent(id);
+const convert = (id) => location.href = 'contract-form.html?from=' + encodeURIComponent(id);
+async function act(fn, ok) { try { await fn(); if (ok) AG.toast(ok, 'success'); await load(true); } catch (err) { AG.toast(err.error?.message || err.message || 'Lỗi', 'error'); } }
+
+async function detail(id) { const c = row(id); return { kind: c.kind || 'rental', D: (await AG.api((c.kind ? '/contract-docs/' : '/contracts/') + encodeURIComponent(id))).data }; }
+async function word(id) {
+    try { const { D, kind } = await detail(id), w = await ContractDoc.word(D, kind); ContractDoc.download(w.blob, ContractDoc.fileName(D, 'docx')); AG.toast('Đã tải file Word' + (w.custom ? ` (mẫu ${w.custom})` : ''), 'success'); }
+    catch (err) { AG.toast(err.error?.message || err.message, 'error'); }
+}
+async function pdf(id) {
+    try { const { D, kind } = await detail(id); ContractDoc.download(await ContractDoc.pdf(ContractDoc.blocks(D, kind)), ContractDoc.fileName(D, 'pdf')); AG.toast('Đã tải file PDF', 'success'); }
+    catch (err) { AG.toast(err.error?.message || err.message, 'error'); }
 }
 async function terminate(id) {
-    if (!await AG.confirmAsync('Kết thúc hợp đồng?')) return;
-    try {
-        await AG.api(`/contracts/${encodeURIComponent(id)}/terminate`, { method: 'POST' });
-        AG.toast('Đã kết thúc', 'success'); load(currentTab);
-    } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
+    const c = row(id);
+    if (await AG.confirmAsync(`Kết thúc hợp đồng ${c.code} — ${c.tenant?.name || ''}?\nPhòng sẽ chuyển về trống.`)) act(() => AG.api(`/contracts/${encodeURIComponent(id)}/terminate`, { method: 'POST' }), 'Đã kết thúc hợp đồng');
 }
-document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => load(t.dataset.tab)));
-document.getElementById('searchInput').addEventListener('input', e => {
-    clearTimeout(window._t); window._t = setTimeout(() => load(currentTab, e.target.value), 400);
+async function cancelDoc(id) {
+    const c = row(id);
+    if (await AG.confirmAsync(c.kind === 'draft' ? 'Xoá bản nháp này?' : `Huỷ hợp đồng cọc ${c.code}?\nPhòng sẽ chuyển về trống. Việc hoàn hay giữ tiền cọc cần ghi riêng ở Thu chi.`))
+        act(() => AG.api(`/contract-docs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }), c.kind === 'draft' ? 'Đã xoá bản nháp' : 'Đã huỷ hợp đồng cọc');
+}
+let renewId = null;
+function renew(id) {
+    const c = row(id), f = $('renewForm').elements, iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    renewId = id;
+    // Gợi ý: cộng từng 12 tháng cho tới khi qua hôm nay
+    const d = new Date((c.end_date || iso(new Date())) + 'T00:00'); do d.setFullYear(d.getFullYear() + 1); while (d <= new Date());
+    f.end_date.value = iso(d); f.rent.value = c.rent;
+    $('rnTitle').textContent = 'Gia hạn ' + c.code;
+    $('rnInfo').textContent = `${c.tenant?.name || ''} · phòng ${c.room?.code || ''} · hết hạn ${AG.fmt.date(c.end_date)} · giá hiện tại ${AG.fmt.vnd(c.rent)}`;
+    AG.openModal('renewModal');
+}
+$('renewForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    act(async () => { await AG.api(`/contracts/${encodeURIComponent(renewId)}/renew`, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); AG.closeModal('renewModal'); }, 'Đã gia hạn hợp đồng');
 });
-load();
+document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => { tab = t.dataset.tab; history.replaceState(null, '', '?tab=' + tab); load(); }));
+let timer; $('searchInput').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+load(); ContractOwner.mount();
 </script>
 </body></html>

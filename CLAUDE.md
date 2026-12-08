@@ -45,6 +45,21 @@ Notes on the layout:
 - Legacy token names (`--brand-blue`, `--brand-pink`, …) are remapped to the new palette because inline styles in the HTML still use them.
 - `layout.js` swaps the stylesheet when the URL has `?css=X.Y.Z` (or `?css=current` to go back) or when a version was chosen on the Settings page. The choice is stored in `localStorage.ag_css_version`.
 
+## PostgreSQL mode
+
+The site has two storage modes; all route logic stays in `mock-db.js` for both.
+
+- **No server (GitHub Pages, file://):** localStorage, seeded from Excel or demo data.
+- **PostgreSQL:** `start-database.cmd` runs `server/server.ps1` (PowerShell `HttpListener` + `psql.exe`, http://localhost:8088, loopback only). It injects `server/client.js` (`window.AG_DB`) into every HTML page. `set-password.cmd` sets a user's password.
+
+How it works:
+
+- `client.js` loads a full snapshot (`GET /api/state`), runs the normal route on it in memory, diffs before/after, and posts the row changes to `POST /api/changes`. `rev` (md5 of the state) detects concurrent edits, including from DBeaver; the client then reloads and reruns the route.
+- `server/schema.sql` is applied at every start and must stay idempotent. It owns only the schema `web` (functions, pgcrypto, `web.extras`) and must not alter the 26 `public` tables. Column mapping lives in `web.state()` (read) and `web.commit()` (write): **a new persisted field needs both**.
+- Permissions are enforced in `web.commit()` from `role_permissions`. IDs are numbers here, so always compare with `String()`.
+- `server/config.local.json` is git-ignored: DB password and `cccd_key` (losing the key makes stored CCCDs unreadable).
+- Test writes on a throwaway copy (`docker run postgres:16-alpine` + the SQL files in `D:\MyVibecoding\AGHouse-DBeaver-Guide`), started with `server.ps1 -Config <file> -NoBrowser`, never on the real DB.
+
 ## Master data from Excel
 
 Real operating data comes from the Excel files in `D:\MyVibecoding\tailieuthamkhao`:
@@ -87,6 +102,16 @@ Node and Python are not installed on this machine.
 - RBAC: `can(module, action)` gives the admin role full access. Otherwise it checks `role_permissions_matrix[roleId]["module:action"]`, then falls back to a hard-coded default module list per role slug. Module IDs match the `MENU` IDs in `layout.js`.
 - Auth guard: `currentUser()` returns `null` when logged out, and `layout.js` then redirects to `login.html` before rendering.
 - Invoice generation (`/invoices/generate`) works out electricity and water from `utility_readings` for that month, using prices from `settings`. Vehicle parking fees go into `subtotal_service`. A room with no meter readings gets 0 for electricity, and the route reports how many rooms that was in `missing_readings`.
+
+### Contracts
+
+- `assets/contract-doc.js` holds the contract text (verbatim from the owner's "HD mau.pdf"; the deposit contract was written in the same style) and is the single source for preview, PDF (A4 page images) and Word. `fields(D)` maps data to slots. A new slot also needs `FIELD_GROUPS` and `LABEL` in `contract-templates.html`.
+- The last clause and the signatures must stay on the same page: check the page count after changing text or spacing.
+- Drafts and deposit contracts live in the collection `contract_docs` (`web.contract_docs` in PostgreSQL), never in `contracts`, which is billed monthly. A deposit sets its room to `reserved`.
+- `pages/contract-form.html` modes: new, `?type=deposit`, `?doc=` (draft/deposit), `?from=` (deposit → rental), `?id=` (signed contract).
+- In PostgreSQL, CCCD and bank account numbers are encrypted and absent from the snapshot. Read them with `secret(kind, rec)`.
+- A user's own Word template is stored per browser (IndexedDB `aghouse_templates`) and affects only the Word download.
+- `assets/vendor/jsQR.js` (Apache-2.0) reads the QR code on ID cards locally. It is the only third-party library.
 
 ### Invoice review & image export
 

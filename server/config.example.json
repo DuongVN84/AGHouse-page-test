@@ -1,0 +1,10 @@
+{
+  "host": "localhost",
+  "port": 5432,
+  "database": "aghouse",
+  "user": "aghouse",
+  "password": "",
+  "psql": "C:/Program Files/PostgreSQL/16/bin/psql.exe",
+  "web_port": 8088,
+  "cccd_key": ""
+}

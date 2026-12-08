@@ -39,7 +39,8 @@
   const MENU = [
     { id: 'dashboard',   icon: '📊', label: 'Tổng quan',       href: BASE + 'index.html' },
     { id: 'buildings',   icon: '🏢', label: 'Toà nhà & phòng', href: BASE + 'pages/buildings.html' },
-    { id: 'contracts',   icon: '📄', label: 'Hợp đồng',        href: BASE + 'pages/contracts.html' },
+    { id: 'contracts',   icon: '📄', label: 'Hợp đồng',        href: BASE + 'pages/contracts.html',
+      sub: [{ id: 'all', label: 'Tất cả hợp đồng', href: BASE + 'pages/contracts.html' }, { id: 'templates', label: 'Mẫu hợp đồng', href: BASE + 'pages/contract-templates.html' }] },
     { id: 'tenants',     icon: '👥', label: 'Khách thuê',       href: BASE + 'pages/tenants.html' },
     { id: 'tamtru',      icon: '🆔', label: 'Tạm trú',          href: BASE + 'pages/tamtru.html' },
     { id: 'invoices',    icon: '🧾', label: 'Hoá đơn',          href: BASE + 'pages/invoices.html' },
@@ -79,10 +80,12 @@
         </div>
         <nav class="sidebar__nav">
           ${MENU.filter(m => MockDB.can(m.id, 'view')).map(m => `
-            <a href="${m.href}" class="nav-item ${m.id === active ? 'is-active' : ''}">
+            <a href="${m.href}" class="nav-item ${m.id === active ? 'is-active is-open' : ''}">
               <span class="nav-item__icon">${m.icon}</span>
               <span class="nav-item__label">${m.label}</span>
+              ${m.sub ? '<span class="nav-item__chev" aria-hidden="true">&#9662;</span>' : ''}
             </a>
+            ${m.sub ? `<div class="nav-sub">${m.sub.map(s => `<a href="${s.href}" class="nav-sub__item ${s.id === (document.body.dataset.sub || 'all') ? 'is-on' : ''}">${s.label}</a>`).join('')}</div>` : ''}
           `).join('')}
         </nav>
         <div class="sidebar__upgrade">
@@ -112,6 +115,7 @@
           <input type="text" placeholder="Tìm phòng, khách thuê, số điện thoại"/>
         </div>
         <div class="topbar__right">
+          ${global.AG_DB ? `<span class="pill pill--green" title="Dữ liệu đọc/ghi trực tiếp vào PostgreSQL">🗄 PostgreSQL</span>` : ""}
           <span class="user-chip">
             <span class="user-chip__dot"></span>
             <span class="user-chip__name">${esc(user?.name || '—')}</span>

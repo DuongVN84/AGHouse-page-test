@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Hoá đơn — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612052127"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="invoices">
 <div class="page-head">
@@ -79,12 +79,12 @@
     </div>
 </div>
 
-<script src="../assets/master-raw.js?v=202612052127"></script>
-<script src="../assets/master-import.js?v=202612052127"></script>
-<script src="../assets/mock-db.js?v=202612052127"></script>
-<script src="../assets/aghouse.js?v=202612052127"></script>
-<script src="../assets/invoice-render.js?v=202612052127"></script>
-<script src="../assets/layout.js?v=202612052127"></script>
+<script src="../assets/master-raw.js?v=202612081106"></script>
+<script src="../assets/master-import.js?v=202612081106"></script>
+<script src="../assets/mock-db.js?v=202612081106"></script>
+<script src="../assets/aghouse.js?v=202612081106"></script>
+<script src="../assets/invoice-render.js?v=202612081106"></script>
+<script src="../assets/layout.js?v=202612081106"></script>
 <script>
 let currentMonth = new Date().getMonth() + 1, currentYear = new Date().getFullYear();
 let rows = [], filter = 'all', rvIndex = -1, rvList = [], rvDetail = null, rvBlob = null, rvUrl = null;
@@ -157,8 +157,9 @@ function render() {
 
 /* ---------------- Kiểm tra hoá đơn ---------------- */
 async function openReview(id, msg) {
-    rvList = visibleRows().map(i => i.id);
-    if (!rvList.includes(id)) rvList = rows.map(i => i.id);
+    id = String(id); // id từ PostgreSQL là số, từ onclick là chuỗi
+    rvList = visibleRows().map(i => String(i.id));
+    if (!rvList.includes(id)) rvList = rows.map(i => String(i.id));
     rvIndex = rvList.indexOf(id);
     AG.openModal('reviewModal');
     await showReview(msg);
@@ -233,7 +234,7 @@ async function renderStore(d) {
             ${local ? `có (${Math.round(local.blob.size / 1024)} KB, lưu ${AG.esc(new Date(local.saved_at).toLocaleString('vi-VN'))}) <a href="#" onclick="reDownload();return false">tải lại</a>` : 'chưa có'}.</div>
         <div><b>3. Link xem hoá đơn</b> — <a href="${AG.esc(link)}" target="_blank" rel="noopener">${AG.esc(link)}</a><br>
             <span class="cell-muted">Trang vẽ lại hoá đơn từ dữ liệu; cần đăng nhập, chỉ mở được trên trình duyệt có dữ liệu này.</span></div>
-        <div><b>4. Bản ghi hoá đơn</b> — localStorage <code>aghouse_mock:invoices</code> (id <code>${AG.esc(inv.id)}</code>): các trường
+        <div><b>4. Bản ghi hoá đơn</b> — ${window.AG_DB ? "PostgreSQL, bảng <code>invoices</code> và <code>web.extras</code>" : "localStorage <code>aghouse_mock:invoices</code>"} (id <code>${AG.esc(inv.id)}</code>): các trường
             <code>reviewed_at</code>, <code>reviewed_by</code>, <code>review_result</code>, <code>image_file</code>, <code>image_saved_at</code>, <code>sent_at</code>.</div>`;
 }
 // Bảng đối chiếu: trường trên phiếu ↔ giá trị ↔ nguồn dữ liệu
