@@ -1,56 +1,86 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Khách thuê — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="tenants">
 <div class="page-head">
-    <div class="page-head__left"><h1>Danh sách khách thuê</h1>
-    <div class="sub">Quản lý hồ sơ khách và hợp đồng gắn kèm</div></div>
+    <div><h1>Khách thuê</h1><div class="sub" id="totalLabel">Đang tải…</div></div>
     <div class="page-head__actions">
-        <a href="tenant-form.html" class="btn btn--primary">+ Thêm khách</a>
+        <a href="tenants-by-building.html" class="btn btn--ghost">🏢 Theo toà nhà</a>
+        <a href="tamtru.html" class="btn btn--ghost" id="ttLink">🆔 Tạm trú</a>
+        <a href="tenant-form.html" class="btn btn--primary" id="addBtn">+ Khách thuê</a>
     </div>
 </div>
 <div class="table-wrap">
     <div class="table-toolbar">
         <div class="tabs">
-            <button class="tab is-on" data-f="all">Tất cả <span class="tab__count" id="cntAll">—</span></button>
-            <button class="tab" data-f="occupying">Đang ở <span class="tab__count" id="cntOccup">—</span></button>
+            <button class="tab" data-tab="living">Đang ở <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="missing">Thiếu giấy tờ <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="no_tamtru">Chưa khai tạm trú <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="none">Chưa xếp phòng <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="left">Đã chuyển đi <span class="tab__count">0</span></button>
         </div>
-        <div class="search-mini"><input type="text" id="searchInput" placeholder="Tên, SĐT, CCCD..."/></div>
+        <select class="field__select filter-select" id="bld" aria-label="Lọc theo toà nhà"><option value="">Tất cả toà nhà</option></select>
+        <div class="search-mini" style="margin-left:0"><input type="search" id="searchInput" aria-label="Tìm khách thuê" placeholder="Tìm tên hoặc số điện thoại"/></div>
     </div>
     <table class="data">
-        <thead><tr><th>Khách thuê</th><th>SĐT</th><th>Phòng</th><th>Ngày vào</th><th>Phương tiện</th><th></th></tr></thead>
-        <tbody id="tbody"><tr><td colspan="6" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+        <thead><tr><th>Khách thuê</th><th>Số điện thoại</th><th>Phòng</th><th id="thDate">Ngày vào</th><th>Phương tiện</th><th>Cần bổ sung</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="7" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
     </table>
+    <div class="pagination"><span id="pgInfo"></span><div class="pagination__nav" id="pgNav"></div></div>
 </div>
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/tenant-card.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
-async function load(q = '') {
-    const { data } = await AG.api('/tenants' + (q ? '?search=' + encodeURIComponent(q) : ''));
-    const rows = data.data || data;
-    document.getElementById('cntAll').textContent = rows.length;
-    document.getElementById('cntOccup').textContent = rows.filter(r => r.active_contract).length;
-    document.getElementById('tbody').innerHTML = rows.length ? rows.map(t => `
-        <tr>
-            <td class="cell-strong">${AG.esc(t.name)}</td>
-            <td>${AG.esc(t.phone)}</td>
-            <td>${t.active_contract?.room ? `${AG.esc(t.active_contract.room.building?.name || '')} / ${AG.esc(t.active_contract.room.code)}` : '<span class="pill pill--grey">Chưa thuê</span>'}</td>
-            <td>${AG.fmt.date(t.active_contract?.start_date)}</td>
-            <td>${(t.vehicles||[]).length} xe</td>
-            <td><div class="row-act"><button title="Xem">👁</button></div></td>
-        </tr>
-    `).join('') : `<tr><td colspan="6"><div class="empty-state">
-        <div style="font-size:48px">👥</div>
-        <div class="empty-state__title">Chưa có khách</div></div></td></tr>`;
+const $ = (id) => document.getElementById(id), TABS = ['living', 'missing', 'no_tamtru', 'none', 'left'];
+const EMPTY = { living: 'Chưa có khách thuê', missing: 'Không có khách nào thiếu giấy tờ', no_tamtru: 'Không còn ai chưa khai tạm trú', none: 'Không có khách nào chưa xếp phòng', left: 'Chưa có khách nào chuyển đi' };
+const canEdit = MockDB.can('tenants', 'edit'), canCreate = MockDB.can('tenants', 'create');
+if (!canCreate) $('addBtn').remove();
+if (!MockDB.can('tamtru', 'view')) $('ttLink').remove();
+let tab = TABS.includes(AG.qs('tab')) ? AG.qs('tab') : 'living', bid = AG.qs('building') || '', rows = [], page = 1, seq = 0;
+
+async function load() {
+    const n = ++seq;
+    try {
+        const { data } = await AG.api('/tenants?' + new URLSearchParams({ tab, building_id: bid, search: $('searchInput').value }));
+        if (n !== seq) return; // đã có lượt tải mới hơn
+        rows = data.data; page = 1;
+        document.querySelectorAll('.tab[data-tab]').forEach(t => { t.classList.toggle('is-on', t.dataset.tab === tab); t.querySelector('.tab__count').textContent = data.counts[t.dataset.tab]; });
+        $('totalLabel').textContent = `${data.counts.living} người ở ${data.rooms} phòng`;
+        $('thDate').textContent = tab === 'left' ? 'Ngày rời đi' : 'Ngày vào';
+        render();
+    } catch (err) { $('tbody').innerHTML = `<tr><td colspan="7"><div class="empty-state">${AG.esc(err.error?.message || 'Lỗi tải khách thuê')}</div></td></tr>`; }
 }
-document.getElementById('searchInput').addEventListener('input', e => {
-    clearTimeout(window._t); window._t = setTimeout(() => load(e.target.value), 400);
-});
-load();
+function render() {
+    const list = AG.pager(rows, page, 20, 'khách', p => { page = p; render(); });
+    $('tbody').innerHTML = list.length ? list.map(t => {
+        const id = AG.esc(t.id), need = t.state === 'left' ? [] : [...t.missing];
+        if (t.state === 'living' && t.tamtru === 'pending') need.push('Tạm trú');
+        return `<tr>
+            <td><button type="button" class="link-btn" onclick="TenantCard.open('${id}', load)">${AG.esc(t.name)}</button>${t.is_foreigner ? ' <span class="pill pill--blue">Nước ngoài</span>' : ''}</td>
+            <td>${t.phone ? `<a href="tel:${AG.esc(t.phone)}">${AG.esc(t.phone)}</a>` : '—'}</td>
+            <td class="cell-strong">${t.home ? AG.esc(TenantCard.place(t.home)) : '—'}</td>
+            <td>${AG.fmt.date(tab === 'left' ? t.last_contract?.end_date : t.active_contract?.start_date)}</td>
+            <td>${t.vehicles.map(v => AG.esc(TenantCard.vehicle(v))).join('<br>') || '—'}</td>
+            <td>${need.map(x => `<span class="pill pill--amber">${AG.esc(x)}</span>`).join(' ') || '<span class="cell-muted">Đủ</span>'}</td>
+            <td><div class="row-act"><button type="button" title="Xem hồ sơ" aria-label="Xem hồ sơ" onclick="TenantCard.open('${id}', load)">👁</button>${canEdit ? `<button type="button" title="Sửa hồ sơ" aria-label="Sửa hồ sơ" onclick="location.href='tenant-form.html?id='+encodeURIComponent('${id}')">✎</button>` : ''}</div></td></tr>`;
+    }).join('') : `<tr><td colspan="7"><div class="empty-state"><div style="font-size:48px">👥</div>
+        <div class="empty-state__title">${$('searchInput').value.trim() ? 'Không tìm thấy khách phù hợp' : EMPTY[tab]}</div>
+        ${tab === 'living' && !$('searchInput').value.trim() ? `<div>Thêm khách cùng hợp đồng và xe trên một màn hình</div>${canCreate ? '<div class="empty-state__cta"><a class="btn btn--primary" style="color:#fff;text-decoration:none" href="tenant-form.html">+ Khách thuê</a></div>' : ''}` : ''}</div></td></tr>`;
+}
+const url = () => history.replaceState(null, '', '?' + new URLSearchParams({ tab, ...(bid ? { building: bid } : {}) }));
+document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => { tab = t.dataset.tab; url(); load(); }));
+$('bld').addEventListener('change', () => { bid = $('bld').value; url(); load(); });
+let timer; $('searchInput').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+AG.api('/buildings').then(({ data }) => {
+    $('bld').insertAdjacentHTML('beforeend', data.data.map(b => `<option value="${AG.esc(b.id)}">${AG.esc(b.name)}</option>`).join(''));
+    $('bld').value = bid; if ($('bld').value !== bid) { bid = ''; $('bld').value = ''; }
+}).catch(() => {}).then(load);
 </script>
 </body></html>

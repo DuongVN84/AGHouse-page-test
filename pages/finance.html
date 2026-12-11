@@ -1,148 +1,183 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Thu chi — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<title>Sổ thu chi — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="finance">
 <div class="page-head">
-    <div><h1 id="pageTitle">Thu chi</h1>
-    <div class="sub">Sổ quỹ ngoài hoá đơn: lương, phí marketing, bảo trì, thuê HQ...</div></div>
+    <div><h1>Thu chi</h1><div class="sub">Tiền thu từ hoá đơn và các khoản chi của từng tháng.</div></div>
     <div class="page-head__actions">
-        <button class="btn btn--primary" id="newEntryBtn">+ Khoản mới</button>
+        <a class="btn btn--ghost only-phone" href="finance-report.html">Báo cáo</a><a class="btn btn--ghost only-phone" data-can="finance:export" href="finance-export.html">Xuất dữ liệu</a>
+        <select id="month" class="field__select" style="width:auto" aria-label="Tháng"></select>
+        <button type="button" class="btn btn--ghost" id="xlsxBtn" data-can="finance:export">⬇ Xuất file</button>
+        <button type="button" class="btn btn--ghost" data-new="income" data-can="finance:create">+ Khoản thu khác</button>
+        <button type="button" class="btn btn--primary" data-new="expense" data-can="finance:create">+ Khoản chi</button>
     </div>
 </div>
 
-<div class="kpi-grid">
-    <div class="kpi-card" style="border-left:4px solid #22C55E">
-        <div class="kpi-label">Tổng thu tháng</div>
-        <div class="kpi-value" style="color:#15803D" id="kpiIn">—</div>
-        <div class="cell-muted" style="font-size:12px;margin-top:4px" id="kpiInDetail"></div>
-    </div>
-    <div class="kpi-card" style="border-left:4px solid #DC2626">
-        <div class="kpi-label">Tổng chi tháng</div>
-        <div class="kpi-value" style="color:#991B1B" id="kpiOut">—</div>
-    </div>
-    <div class="kpi-card" style="border-left:4px solid var(--brand-blue)">
-        <div class="kpi-label">LN ròng tháng</div>
-        <div class="kpi-value" id="kpiProfit">—</div>
-    </div>
+<div class="kpi-grid kpi-grid--4">
+    <div class="kpi-card"><div class="kpi-label">Tổng thu</div><div class="kpi-value" id="kIn">—</div><div class="kpi-sub" id="kInSub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">Tổng chi</div><div class="kpi-value" id="kOut">—</div><div class="kpi-sub" id="kOutSub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">Lợi nhuận</div><div class="kpi-value" id="kNet">—</div><div class="kpi-sub">thu trừ chi</div></div>
+    <div class="kpi-card"><div class="kpi-label">Chi nhiều nhất</div><div class="kpi-value" id="kTop">—</div><div class="kpi-sub" id="kTopSub"></div></div>
+</div>
+
+<div class="fin-grid">
+    <div class="card"><div class="fin-head"><h3>Thu chi theo tháng</h3><div class="legend" id="lg"></div></div><div id="chart"></div></div>
+    <div class="card"><div class="fin-head"><h3 id="catTitle">Cơ cấu chi phí</h3></div><div class="cost"><div id="donut" class="cost__ring"></div><table class="cost__list" id="cats"></table></div></div>
 </div>
 
 <div class="table-wrap">
-    <div class="table-toolbar">
-        <div class="tabs">
-            <button class="tab is-on" data-t="income">Khoản thu <span class="tab__count" id="cnt-income">0</span></button>
-            <button class="tab" data-t="expense">Khoản chi <span class="tab__count" id="cnt-expense">0</span></button>
-        </div>
+    <div class="table-toolbar fin-filter">
+        <div class="tabs"><button type="button" class="tab" data-t="expense">Phiếu chi <span class="tab__count" id="cExpense">0</span></button><button type="button" class="tab" data-t="income">Thu khác <span class="tab__count" id="cIncome">0</span></button></div>
+        <select id="fB" class="field__select" aria-label="Toà nhà"><option value="">Tất cả toà nhà</option><option value="none">Khoản chung</option></select>
+        <select id="fP" class="field__select" aria-label="Người chi"></select>
+        <input type="date" id="fFrom" class="field__input" aria-label="Từ ngày"/><input type="date" id="fTo" class="field__input" aria-label="Đến ngày"/>
+        <div class="search-mini"><input type="search" id="q" placeholder="Tìm kiếm" aria-label="Tìm kiếm"/></div>
     </div>
-    <table class="data">
-        <thead><tr><th>Ngày</th><th>Toà</th><th>Loại</th><th>Danh mục</th><th>Số tiền</th><th>Ghi chú</th><th></th></tr></thead>
-        <tbody id="tbody"><tr><td colspan="7" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
-    </table>
+    <table class="data"><thead><tr><th>Ngày</th><th>Tiêu đề</th><th id="thCat">Loại chi</th><th>Toà nhà</th><th id="thWho">Người chi</th><th>Kỳ</th><th style="text-align:right">Số tiền</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="8" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody></table>
+    <div class="pagination"><span><span id="pgInfo"></span> · <b id="sum"></b></span><div class="pagination__nav" id="pgNav"></div></div>
 </div>
 
-<div class="modal" id="entryModal">
-    <div class="modal__dialog">
-        <div class="modal__head">
-            <h3>Thêm khoản thu/chi</h3>
-            <button class="modal__close" type="button" onclick="AG.closeModal('entryModal')">×</button>
+<div class="modal" id="entryModal"><div class="modal__dialog" style="max-width:520px" role="dialog" aria-modal="true" aria-labelledby="eTitle">
+    <div class="modal__head"><h3 id="eTitle">Ghi khoản chi</h3><button type="button" class="modal__close" aria-label="Đóng" id="eClose">×</button></div>
+    <form id="entryForm" novalidate>
+        <label class="field"><span class="field__label">Số tiền <span class="req">*</span></span><span class="field__suffix" data-suffix="₫"><input name="amount" inputmode="numeric" autocomplete="off" class="field__input fin-amount"/></span></label>
+        <fieldset class="field fin-cats"><legend class="field__label"><span id="lCat">Loại chi</span> <span class="req">*</span></legend><div id="catBox"></div></fieldset>
+        <label class="field"><span class="field__label">Tiêu đề <span class="req">*</span></span><input name="title" maxlength="255" class="field__input"/></label>
+        <label class="field"><span class="field__label">Nội dung (không bắt buộc)</span><textarea name="note" maxlength="2000" rows="2" class="field__textarea" style="min-height:56px"></textarea></label>
+        <div class="form-grid form-grid--2">
+            <label class="field"><span class="field__label">Toà nhà <span class="req">*</span></span><select name="building_id" class="field__select"><option value="">Chọn toà nhà</option><option value="none">Khoản chung, không thuộc toà nào</option></select></label>
+            <label class="field"><span class="field__label" id="lDate">Ngày chi</span><input type="date" name="date" class="field__input"/></label>
+            <label class="field"><span class="field__label" id="lWho">Người chi</span><input name="payer" maxlength="100" list="payers" autocomplete="off" class="field__input"/><datalist id="payers"></datalist></label>
+            <label class="field"><span class="field__label">Tính vào kỳ</span><select name="period" class="field__select"></select></label>
         </div>
-        <form id="entryForm">
-            <div class="form-grid form-grid--2">
-                <div class="field"><label class="field__label">Loại</label>
-                    <select name="type" class="field__select"><option value="income">Khoản thu</option><option value="expense">Khoản chi</option></select>
-                </div>
-                <div class="field"><label class="field__label">Toà nhà</label><select name="building_id" id="bldSel" class="field__select"><option value="">HQ (không thuộc toà)</option></select></div>
-                <div class="field"><label class="field__label">Danh mục</label><input name="category" class="field__input" placeholder="Lương / Marketing / Bảo trì"/></div>
-                <div class="field"><label class="field__label">Số tiền <span class="req">*</span></label>
-                    <div class="field__suffix" data-suffix="₫"><input type="number" min="1" name="amount" required class="field__input"/></div>
-                </div>
-                <div class="field"><label class="field__label">Ngày</label><input type="date" name="date" class="field__input"/></div>
-                <div class="field"><label class="field__label">Hình thức</label>
-                    <select name="method" class="field__select"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select>
-                </div>
-                <div class="field" style="grid-column: span 2"><label class="field__label">Mô tả</label><input name="description" class="field__input"/></div>
-            </div>
-            <div class="form-actions">
-                <button type="button" class="btn btn--ghost" onclick="AG.closeModal('entryModal')">Huỷ</button>
-                <button type="submit" class="btn btn--primary">Lưu</button>
-            </div>
-        </form>
-    </div>
-</div>
+        <label class="field"><span class="field__label">Hình thức</span><select name="method" class="field__select"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select></label>
+        <div class="receipt"><button type="button" class="receipt__img" id="rView" aria-label="Xem ảnh hoá đơn">📷</button><div><b>Chụp hoá đơn</b><div class="field__hint" id="rHint">Không bắt buộc</div></div>
+            <div class="btn-row"><button type="button" class="btn btn--ghost btn--sm" id="rDel">Bỏ ảnh</button><button type="button" class="btn btn--ghost btn--sm" id="rPick">Chọn ảnh</button></div><input type="file" id="rFile" accept="image/*" hidden/></div>
+        <div class="form-actions"><button type="button" class="btn btn--ghost" id="eCancel">Huỷ</button><button type="button" class="btn btn--ghost" id="eMore">Lưu và thêm tiếp</button><button type="submit" class="btn btn--primary" id="eSave">Lưu</button></div>
+    </form>
+</div></div>
+<div class="modal" id="photoModal" style="z-index:60"><div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="phTitle"><div class="modal__head"><h3 id="phTitle">Ảnh hoá đơn</h3><button type="button" class="modal__close" aria-label="Đóng" onclick="AG.closeModal('photoModal')">×</button></div><img id="phImg" alt="Ảnh hoá đơn" style="display:block;max-width:100%;margin:auto"/></div></div>
 
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/xlsx.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
-const now = new Date();
-const MONTH = now.getMonth() + 1, YEAR = now.getFullYear();
-let currentType = 'income';
-document.getElementById('pageTitle').textContent = `Thu chi tháng ${MONTH}/${YEAR}`;
+const $ = (id) => document.getElementById(id), CATS = MockDB.FINANCE_CATS, canEdit = MockDB.can('finance', 'edit'), canDel = MockDB.can('finance', 'delete'), F = $('entryForm').elements;
+let month = /^\d{4}-(0[1-9]|1[0-2])$/.test(AG.qs('month') || '') ? AG.qs('month') : Fin.thisMonth, type = 'expense', rows = [], page = 1, seq = 0, payers = [];
+let eid = null, etype = 'expense', photo = null, periodTouched = false, initial = ''; // photo: null = giữ nguyên, 'remove', hoặc ảnh mới
+const err = (e) => AG.toast(e.error?.message || e.message || 'Lỗi', 'error');
 
-async function loadSummary() {
-    const { data } = await AG.api(`/finance/summary?month=${MONTH}&year=${YEAR}`);
-    document.getElementById('kpiIn').textContent = AG.fmt.vnd(data.income);
-    document.getElementById('kpiInDetail').textContent =
-        `Hoá đơn ${AG.fmt.vnd(data.invoice_collected)} · Khác ${AG.fmt.vnd(data.other_income)}`;
-    document.getElementById('kpiOut').textContent = AG.fmt.vnd(data.expense);
-    const p = document.getElementById('kpiProfit');
-    p.textContent = AG.fmt.vnd(data.profit);
-    p.style.color = data.profit < 0 ? '#991B1B' : '';
+async function overview() {
+    const { data: d } = await AG.api('/finance/overview?month=' + month), mName = Fin.label(month).toLowerCase(), v = AG.fmt.vnd;
+    $('kIn').textContent = v(d.income); $('kInSub').textContent = `${d.rooms_paid} phòng đã trả` + (d.other_income ? ` · thu khác ${v(d.other_income)}` : '');
+    $('kOut').textContent = v(d.expense); $('kOutSub').textContent = d.expense_count ? `${d.expense_count} phiếu chi` : `Chưa có khoản chi ${mName}`;
+    $('kNet').textContent = v(d.profit).replace('-', '−'); $('kTop').textContent = d.top?.name || 'Chưa có'; $('kTopSub').textContent = d.top ? v(d.top.amount) : `Chưa có khoản chi ${mName}`;
+    const S = [{ name: 'Thu', color: Fin.COLORS.income, values: d.months.map(x => x.income) }, { name: 'Chi', color: Fin.COLORS.expense, values: d.months.map(x => x.expense) }];
+    $('lg').innerHTML = Fin.legend(S); Fin.bars($('chart'), { keys: d.months.map(x => x.key), series: S, fmt: v });
+    $('catTitle').textContent = 'Cơ cấu chi phí ' + mName;
+    Fin.donut($('donut'), d.cats.map(c => ({ name: c.name, value: c.amount, color: Fin.COLORS.cats[c.code] })), Fin.short(d.expense) || '0', 'tổng chi');
+    $('cats').innerHTML = d.cats.map(c => `<tr><th scope="row"><i style="background:${Fin.COLORS.cats[c.code]}"></i>${AG.esc(c.name)}</th><td>${v(c.amount)}</td><td>${d.expense ? Math.round(c.amount / d.expense * 100) : 0}%</td></tr>`).join('');
 }
-async function load(type = currentType) {
-    currentType = type;
-    document.querySelectorAll('.tab[data-t]').forEach(t => t.classList.toggle('is-on', t.dataset.t === type));
-    const { data } = await AG.api(`/finance/entries?month=${MONTH}&year=${YEAR}`);
-    const all = data.data || data;
-    ['income', 'expense'].forEach(k => document.getElementById('cnt-' + k).textContent = all.filter(e => e.type === k).length);
-    const rows = all.filter(e => e.type === type);
-    document.getElementById('tbody').innerHTML = rows.length ? rows.map(e => `
-        <tr>
-            <td>${AG.fmt.date(e.date)}</td>
-            <td>${AG.esc(e.building?.name || 'HQ')}</td>
-            <td>${e.type === 'income' ? '<span class="pill pill--green">Thu</span>' : '<span class="pill pill--red">Chi</span>'}</td>
-            <td>${AG.esc(e.category || '—')}</td>
-            <td class="cell-strong">${AG.fmt.vnd(e.amount)}</td>
-            <td class="cell-muted">${AG.esc(e.description || '')}</td>
-            <td><div class="row-act"><button class="danger" title="Xoá" onclick="delEntry('${AG.esc(e.id)}')">🗑</button></div></td>
-        </tr>
-    `).join('') : `<tr><td colspan="7"><div class="empty-state">
-        <div style="font-size:48px">💰</div>
-        <div class="empty-state__title">Chưa có ${type === 'income' ? 'khoản thu' : 'khoản chi'} nào trong tháng</div>
-        <div>Bấm "+ Khoản mới" để ghi nhận.</div>
-    </div></td></tr>`;
+async function list(keep) {
+    const n = ++seq, { data: d } = await AG.api('/finance/entries?' + new URLSearchParams({ type, building_id: $('fB').value, payer: $('fP').value, from: $('fFrom').value, to: $('fTo').value, search: $('q').value }));
+    if (n !== seq) return; rows = d.data; payers = d.payers; if (!keep) page = 1;
+    $('cExpense').textContent = d.counts.expense; $('cIncome').textContent = d.counts.income; $('sum').textContent = 'Tổng ' + AG.fmt.vnd(d.sum);
+    document.querySelectorAll('[data-t]').forEach(t => t.classList.toggle('is-on', t.dataset.t === type));
+    $('thCat').textContent = type === 'expense' ? 'Loại chi' : 'Loại thu'; $('thWho').textContent = type === 'expense' ? 'Người chi' : 'Người thu';
+    const who = $('fP').value, names = [...new Set([...d.used_payers, who].filter(Boolean))];
+    $('fP').innerHTML = `<option value="">${type === 'expense' ? 'Người chi' : 'Người thu'}</option>` + names.map(p => `<option ${p === who ? 'selected' : ''}>${AG.esc(p)}</option>`).join('');
+    render();
 }
-async function delEntry(id) {
-    if (!await AG.confirmAsync('Xoá khoản này?')) return;
-    await AG.api('/finance/entries/' + encodeURIComponent(id), { method: 'DELETE' });
-    AG.toast('Đã xoá', 'success'); load(); loadSummary();
+function render() {
+    const part = AG.pager(rows, page, 20, 'phiếu', (p) => { page = p; render(); }), filtered = $('q').value.trim() || $('fB').value || $('fP').value, e = AG.esc;
+    $('tbody').innerHTML = part.length ? part.map(r => `<tr>
+        <td>${AG.fmt.date(r.date)}</td><td class="cell-strong">${e(r.title)}${r.note ? `<div class="cell-muted" style="font-weight:400;font-size:12.5px">${e(AG.fmt.short(r.note, 90))}</div>` : ''}</td>
+        <td>${type === 'expense' ? `<i class="dot" style="background:${Fin.COLORS.cats[r.category]}"></i>` : ''}${e(r.category_name)}</td><td>${e(r.building?.name || 'Khoản chung')}</td><td>${e(r.payer || '—')}</td><td>${e(Fin.label(r.period))}</td>
+        <td class="cell-strong" style="text-align:right;white-space:nowrap">${AG.fmt.vnd(r.amount)}</td>
+        <td><div class="row-act">${r.has_photo ? `<button type="button" title="Xem ảnh hoá đơn" aria-label="Xem ảnh hoá đơn" data-a="photo" data-id="${e(r.id)}">📷</button>` : ''}${canEdit ? `<button type="button" title="Sửa" aria-label="Sửa" data-a="edit" data-id="${e(r.id)}">✎</button>` : ''}${canDel ? `<button type="button" class="danger" title="Xoá" aria-label="Xoá" data-a="del" data-id="${e(r.id)}">🗑</button>` : ''}</div></td></tr>`).join('')
+        : `<tr><td colspan="8"><div class="empty-state"><div class="empty-state__title">${filtered ? 'Không có phiếu phù hợp' : type === 'expense' ? 'Chưa có phiếu chi nào' : 'Chưa có khoản thu khác'}</div>${filtered ? '' : `<div>${type === 'expense' ? 'Ghi lại tiền điện tổng, sửa chữa, lương... để biết lãi thật mỗi tháng.' : 'Tiền hoá đơn được tính tự động. Chỉ ghi ở đây các khoản thu ngoài hoá đơn.'}</div>
+            ${MockDB.can('finance', 'create') ? `<button type="button" class="btn btn--primary" style="margin-top:14px" onclick="openEntry('${type}')">+ ${type === 'expense' ? 'Khoản chi' : 'Khoản thu khác'}</button>` : ''}`}</div></td></tr>`;
 }
-(async () => {
-    const { data } = await AG.api('/buildings');
-    document.getElementById('bldSel').insertAdjacentHTML('beforeend', (data.data || data)
-        .map(b => `<option value="${AG.esc(b.id)}">${AG.esc(b.name)}</option>`).join(''));
-})();
-document.getElementById('newEntryBtn').addEventListener('click', () => {
-    const f = document.getElementById('entryForm');
-    f.reset();
-    f.elements.type.value = currentType;
-    f.elements.date.value = `${YEAR}-${String(MONTH).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-    AG.openModal('entryModal');
-});
-document.getElementById('entryForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.target));
+const reload = (keep) => Promise.all([overview(), list(keep)]).catch(err);
+function setMonth(k) { month = k; $('month').innerHTML = Fin.options(k); [$('fFrom').value, $('fTo').value] = Fin.bounds(k); history.replaceState(null, '', k === Fin.thisMonth ? location.pathname : '?month=' + k); reload(); }
+
+const ACT = {
+    async photo(r) { $('phImg').src = (await AG.api(`/finance/entries/${encodeURIComponent(r.id)}/photo`)).data.photo; $('phTitle').textContent = r.title; AG.openModal('photoModal'); },
+    async edit(r) { openEntry(r.type, r); },
+    async del(r) {
+        if (!await AG.confirmDelete({ what: `${r.type === 'income' ? 'khoản thu' : 'khoản chi'} ${AG.fmt.vnd(r.amount)}`, items: [r.title, `Ngày ${AG.fmt.date(r.date)} · ${r.building?.name || 'Khoản chung'}`, r.has_photo && 'Kèm ảnh hoá đơn', `Lợi nhuận ${Fin.label(r.period).toLowerCase()} sẽ thay đổi theo`] })) return;
+        await AG.api('/finance/entries/' + encodeURIComponent(r.id), { method: 'DELETE', confirmed: true }); AG.toast('Đã xoá', 'success'); reload(true);
+    },
+};
+$('tbody').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'), r = b && rows.find(x => String(x.id) === b.dataset.id); if (r) ACT[b.dataset.a](r).catch(err); });
+
+/* ---------- Phiếu ---------- */
+const digits = (s) => String(s).replace(/\D/g, '').slice(0, 13), snap = () => JSON.stringify([...new FormData($('entryForm'))]) + (photo || '');
+function showPhoto(hint) {
+    const has = photo ? photo !== 'remove' : !!rows.find(r => String(r.id) === String(eid))?.has_photo;
+    $('rView').innerHTML = photo && photo !== 'remove' ? `<img src="${photo}" alt=""/>` : has ? '🧾' : '📷'; $('rView').disabled = !has; $('rDel').style.display = has ? '' : 'none';
+    $('rPick').textContent = has ? 'Đổi ảnh' : 'Chọn ảnh'; $('rHint').textContent = hint || (has ? 'Đã có ảnh, bấm vào hình để xem' : 'Không bắt buộc');
+}
+function openEntry(t, r) {
+    etype = t; eid = r ? r.id : null; photo = null; periodTouched = !!r; const out = t === 'expense';
+    $('entryForm').reset(); $('eTitle').textContent = (r ? 'Sửa' : 'Ghi') + (out ? ' khoản chi' : ' khoản thu khác'); $('lCat').textContent = out ? 'Loại chi' : 'Loại thu'; $('lDate').textContent = out ? 'Ngày chi' : 'Ngày thu'; $('lWho').textContent = out ? 'Người chi' : 'Người thu';
+    $('catBox').innerHTML = Object.entries(CATS[t]).map(([k, n]) => `<label class="pick"><input type="radio" name="category" value="${k}" ${r?.category === k ? 'checked' : ''}/><span>${n}</span></label>`).join('');
+    $('payers').innerHTML = payers.map(p => `<option value="${AG.esc(p)}"></option>`).join('');
+    const date = r ? r.date : month === Fin.thisMonth ? Fin.today : Fin.bounds(month)[0];
+    F.amount.value = r ? AG.fmt.num(r.amount) : ''; F.title.value = r?.title || ''; F.note.value = r?.note || ''; F.date.value = date; F.payer.value = r ? r.payer || '' : MockDB.currentUser().name; F.method.value = r?.method === 'transfer' ? 'transfer' : 'cash';
+    F.building_id.value = r ? r.building_id ?? 'none' : $('fB').value; F.period.innerHTML = Fin.options(r ? r.period : date.slice(0, 7), Fin.add(Fin.thisMonth, -35), Fin.add(Fin.thisMonth, 12));
+    $('eMore').style.display = r ? 'none' : ''; showPhoto(); initial = snap(); AG.openModal('entryModal'); F.amount.focus();
+}
+async function close() { if (snap() !== initial && !await AG.ask({ title: 'Bỏ phiếu đang nhập?', text: 'Nội dung chưa lưu sẽ mất.', ok: 'Bỏ', cancel: 'Nhập tiếp' })) return; AG.closeModal('entryModal'); }
+async function save(more) {
+    const b = Object.fromEntries(new FormData($('entryForm'))); b.amount = Number(digits(b.amount)); b.type = etype; if (photo) b.photo = photo;
+    $('eSave').disabled = $('eMore').disabled = true;
     try {
-        await AG.api('/finance/entries', { method: 'POST', body });
-        AG.toast('Đã lưu', 'success');
-        AG.closeModal('entryModal');
-        load(body.type); loadSummary();
-    } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
-});
-document.querySelectorAll('.tab[data-t]').forEach(t => t.addEventListener('click', () => load(t.dataset.t)));
-loadSummary(); load('income');
+        await AG.api('/finance/entries' + (eid !== null ? '/' + encodeURIComponent(eid) : ''), { method: eid !== null ? 'PUT' : 'POST', body: b });
+        AG.toast(`Đã lưu ${etype === 'expense' ? 'khoản chi' : 'khoản thu'} ${AG.fmt.vnd(b.amount)}`, 'success');
+        if (more) { F.amount.value = F.title.value = F.note.value = ''; photo = null; showPhoto(); initial = snap(); F.amount.focus(); } else AG.closeModal('entryModal');
+        // Phiếu ngoài khoảng ngày đang xem → báo để khỏi tưởng là mất
+        if (b.date < $('fFrom').value || ($('fTo').value && b.date > $('fTo').value)) AG.toast(`Phiếu ngày ${AG.fmt.date(b.date)} nằm ngoài khoảng ngày đang lọc`);
+        type = etype; await reload(eid !== null);
+    } catch (e) { err(e); }
+    $('eSave').disabled = $('eMore').disabled = false;
+}
+F.amount.addEventListener('input', () => { const d = digits(F.amount.value); F.amount.value = d ? AG.fmt.num(d) : ''; });
+F.date.addEventListener('change', () => { if (!periodTouched && F.date.value) F.period.innerHTML = Fin.options(F.date.value.slice(0, 7), Fin.add(Fin.thisMonth, -35), Fin.add(Fin.thisMonth, 12)); });
+F.period.addEventListener('change', () => { periodTouched = true; });
+$('entryForm').addEventListener('submit', (e) => { e.preventDefault(); save(false); }); $('eMore').onclick = () => save(true); $('eClose').onclick = $('eCancel').onclick = close;
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if ($('photoModal').classList.contains('is-open')) AG.closeModal('photoModal'); else if ($('entryModal').classList.contains('is-open')) close(); });
+$('rPick').onclick = () => $('rFile').click();
+$('rFile').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { photo = await Fin.photo(f); showPhoto('Sẽ lưu cùng phiếu'); } catch (x) { err(x); } });
+$('rDel').onclick = async () => {
+    const stored = rows.find(r => String(r.id) === String(eid))?.has_photo;
+    if (stored && !await AG.confirmDelete({ what: 'ảnh hoá đơn', note: 'Có hiệu lực sau khi bấm Lưu.', ok: 'Bỏ ảnh' })) return;
+    photo = stored ? 'remove' : null; showPhoto();
+};
+$('rView').onclick = async () => { try { $('phImg').src = photo || (await AG.api(`/finance/entries/${encodeURIComponent(eid)}/photo`)).data.photo; $('phTitle').textContent = 'Ảnh hoá đơn'; AG.openModal('photoModal'); } catch (e) { err(e); } };
+
+/* ---------- Bộ lọc, xuất file ---------- */
+document.querySelectorAll('[data-new]').forEach(b => { b.onclick = () => openEntry(b.dataset.new); });
+document.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { type = b.dataset.t; $('fP').value = ''; list().catch(err); }; });
+$('month').onchange = () => setMonth($('month').value);
+['fB', 'fP', 'fFrom', 'fTo'].forEach(id => { $(id).addEventListener('change', () => list().catch(err)); });
+let timer; $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => list().catch(err), 300); });
+$('xlsxBtn').onclick = () => {
+    if (!rows.length) return AG.toast('Không có phiếu nào để xuất', 'error');
+    const out = type === 'expense', span = [$('fFrom').value, $('fTo').value].map(d => d ? AG.fmt.date(d) : '…').join(' – '), list = [...rows].reverse();
+    ContractDoc.download(Xlsx.build([{ name: out ? 'Phiếu chi' : 'Thu khác', lines: [out ? 'Sổ phiếu chi' : 'Sổ thu khác', span], cols: [['Ngày', 12, 'date'], ['Kỳ', 14], ['Tiêu đề', 34], ['Nội dung', 40], [out ? 'Loại chi' : 'Loại thu', 20], ['Toà nhà', 22], [out ? 'Người chi' : 'Người thu', 22], ['Hình thức', 14], ['Số tiền', 16, 'num']],
+        rows: list.map(r => [r.date, Fin.label(r.period), r.title, r.note, r.category_name, r.building?.name || 'Khoản chung', r.payer, r.method === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt', r.amount]), total: ['Tổng', '', '', '', '', '', '', '', rows.reduce((s, r) => s + r.amount, 0)] }]), `${out ? 'Phieu chi' : 'Thu khac'} ${$('fFrom').value || 'tu dau'} den ${$('fTo').value || 'nay'}.xlsx`);
+    AG.toast(`Đã tải ${rows.length} phiếu`, 'success');
+};
+AG.api('/buildings').then(({ data }) => { const o = data.data.map(b => `<option value="${AG.esc(b.id)}">${AG.esc(b.name)}</option>`).join(''); $('fB').insertAdjacentHTML('beforeend', o); F.building_id.insertAdjacentHTML('beforeend', o); }).catch(err);
+setMonth(month);
 </script>
 </body></html>

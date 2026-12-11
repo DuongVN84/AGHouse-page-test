@@ -1,14 +1,14 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Sự cố — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="issues">
 <div class="page-head">
     <div><h1>Sự cố &amp; Báo hỏng</h1>
     <div class="sub">Theo dõi báo hỏng từ khách, phân công kỹ thuật, ghi chi phí sửa.</div></div>
     <div class="page-head__actions">
-        <button class="btn btn--primary" id="newIssueBtn">+ Tạo sự cố</button>
+        <button class="btn btn--primary" id="newIssueBtn" data-can="issues:create">+ Tạo sự cố</button>
     </div>
 </div>
 <div class="table-wrap">
@@ -64,11 +64,11 @@
     </div>
 </div>
 
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
 const PRIORITY = { low:['Thấp','pill--grey'], medium:['Trung bình','pill--blue'], high:['Cao','pill--amber'], urgent:['Khẩn cấp','pill--red'] };
 const STATUS = { new:['Mới','pill--pink'], in_progress:['Đang xử lý','pill--amber'], done:['Hoàn tất','pill--green'] };
@@ -91,10 +91,10 @@ async function load(status = currentStatus) {
             <td>${AG.esc(i.assignee || '—')}</td>
             <td>${AG.fmt.vnd(i.cost)}</td>
             <td><span class="pill ${sc}">${sl}</span></td>
-            <td><div class="row-act">
+            <td><div class="row-act">${!MockDB.can('issues', 'edit') ? '' : `
                 ${i.status === 'new' ? `<button title="Bắt đầu xử lý" onclick="setStatus('${AG.esc(i.id)}','in_progress')">▶</button>` : ''}
                 ${i.status !== 'done' ? `<button title="Hoàn tất" onclick="setStatus('${AG.esc(i.id)}','done')">✓</button>` : ''}
-                <button title="Sửa" onclick="openEdit('${AG.esc(i.id)}')">✎</button>
+                <button title="Sửa" onclick="openEdit('${AG.esc(i.id)}')">✎</button>`}
             </div></td>
         </tr>`;
     }).join('') : `<tr><td colspan="8"><div class="empty-state">

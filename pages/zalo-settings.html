@@ -1,0 +1,268 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Kết nối và cài đặt CSKH — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="zalo" data-sub="settings">
+<div class="page-head">
+    <div><h1>Kết nối và cài đặt CSKH</h1><div class="sub">Chọn kênh giao tiếp với khách (Zalo OA hoặc Telegram), kết nối, nội dung tin, quy tắc thông báo, giờ gửi và ngân sách. Chỉ quản trị thay đổi được.</div></div>
+</div>
+<div id="strip"></div>
+<div id="main">
+<section class="card" aria-labelledby="hCh" style="margin-bottom:16px"><h3 id="hCh">Kênh chăm sóc khách hàng đang dùng</h3>
+    <p class="cell-muted" style="font-size:13px">Chỉ <b>một</b> kênh hoạt động: thông báo tự động và tin nhân viên trả lời đi qua kênh này. Hội thoại của kênh kia vẫn xem được (chỉ đọc); liên kết khách được giữ để đổi lại sau.</p>
+    <form id="chForm" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px">
+        <fieldset style="display:flex;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:0"><legend class="sr-only">Kênh hoạt động</legend>
+            <label class="pick zl-chan"><input type="radio" name="chan" value="zalo"/><span>💬 <b>Zalo OA</b> <small class="cell-muted" id="chZ"></small></span></label>
+            <label class="pick zl-chan"><input type="radio" name="chan" value="telegram"/><span>✈️ <b>Telegram</b> <small class="cell-muted" id="chT"></small></span></label>
+        </fieldset>
+        <button type="submit" class="btn btn--primary admin" id="chBtn">Đổi kênh</button>
+    </form>
+</section>
+<div class="zl-grid2">
+    <section class="card" aria-labelledby="h1"><h3 id="h1">Kết nối Zalo OA</h3><dl class="zl-kv" id="acc"></dl><div id="accBtns" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px"></div></section>
+    <section class="card" aria-labelledby="h2"><h3 id="h2">Thông báo tự động</h3>
+        <form id="setForm">
+            <label class="pick" style="margin-bottom:12px"><input type="checkbox" id="sEnabled"/><span><b>Bật thông báo tự động</b> (chỉ lập cho hoá đơn, hợp đồng phát sinh sau thời điểm bật)</span></label>
+            <div class="zl-form">
+                <label class="field"><span class="field__label">Gửi từ (giờ)</span><input type="number" class="field__input" id="sFrom" min="7" max="21"/></label>
+                <label class="field"><span class="field__label">Đến (giờ)</span><input type="number" class="field__input" id="sTo" min="8" max="22"/></label>
+                <label class="field"><span class="field__label">Ngân sách / tháng (đ)</span><input type="number" class="field__input" id="sBudget" min="0" step="1000"/></label>
+                <label class="field"><span class="field__label">Tên OA</span><input class="field__input" id="sName" maxlength="60"/></label>
+            </div>
+            <label class="field" style="margin-top:10px"><span class="field__label">Trả lời nhanh (mỗi dòng một câu)</span><textarea class="field__textarea" id="sQuick" rows="4"></textarea></label>
+            <div style="display:flex;justify-content:flex-end;margin-top:10px"><button type="submit" class="btn btn--primary">Lưu cài đặt</button></div>
+        </form>
+    </section>
+</div>
+
+<div class="zl-grid2" style="margin-top:16px">
+    <section class="card" aria-labelledby="hTg"><h3 id="hTg">Kết nối Telegram Bot</h3><dl class="zl-kv" id="tgAcc"></dl>
+        <details style="margin-top:10px;font-size:13px"><summary>Cách tạo bot (làm một lần)</summary>
+            <ol style="margin:8px 0 0 18px;line-height:1.6">
+                <li>Trên Telegram, mở <b>@BotFather</b>, gõ <code>/newbot</code>, đặt tên và username (kết thúc bằng <code>bot</code>).</li>
+                <li>BotFather trả về <b>token</b>. Dán vào <code>server\config.local.json</code>, mục <code>"telegram": { "mode": "live", "bot_token": "..." }</code>. Không gửi token cho ai, không dán vào website.</li>
+                <li>Chạy lại <b>start-zalo.cmd</b>. Worker tự nhận tin bằng getUpdates, không cần địa chỉ HTTPS công khai.</li>
+            </ol></details>
+    </section>
+    <section class="card admin" aria-labelledby="hTt"><h3 id="hTt">Gửi thử tin Telegram</h3>
+        <p class="cell-muted" style="font-size:13px">Mở bot trên Telegram của anh/chị, nhắn <code>/start</code>, rồi chọn hội thoại đó ở đây. Biến chưa có số liệu hiện dạng <code>[ten_bien]</code>.</p>
+        <form id="tgTestForm" class="zl-form" style="margin-top:10px">
+            <label class="field"><span class="field__label">Gửi tới hội thoại</span><select class="field__select" id="ttConv"></select></label>
+            <label class="field"><span class="field__label">Nội dung</span><select class="field__select" id="ttPurpose"></select></label>
+            <div style="display:flex;align-items:flex-end"><button type="submit" class="btn btn--primary">Gửi thử</button></div>
+        </form>
+        <p id="ttRes" style="font-size:13px;margin-top:8px" aria-live="polite"></p>
+    </section>
+</div>
+
+<h3 class="bi-sec">Nội dung tin Telegram</h3>
+<p class="cell-muted" style="font-size:13px;margin-bottom:8px">Telegram không cần duyệt mẫu và không tính phí. Viết nội dung, chèn biến dạng <code>{customer_name}</code>; hệ thống điền số liệu mới nhất ngay trước khi gửi. Thiếu số liệu thì không gửi và báo lỗi. Biến có sẵn: <span id="tgVars"></span>.</p>
+<div class="table-wrap"><table class="data wrap"><thead><tr><th>Thông báo</th><th>Nội dung</th><th></th></tr></thead><tbody id="tgTpl"></tbody></table></div>
+
+<h3 class="bi-sec">Mẫu tin ZBS (Zalo)</h3>
+<p class="cell-muted" style="font-size:13px;margin-bottom:8px">Tạo và gửi duyệt mẫu trên trang Zalo Cloud Account (ZCA), rồi dán mã mẫu vào đây. Tham số: mỗi dòng <code>tên_tham_số_trên_Zalo = biến</code>. Biến có sẵn: <span id="vars"></span>.</p>
+<div class="table-wrap"><table class="data wrap"><thead><tr><th>Mục đích</th><th>Mã mẫu</th><th>Tham số</th><th>Gửi qua Zalo đã liên kết</th><th>Trạng thái trên Zalo</th><th>Đơn giá</th><th></th></tr></thead><tbody id="tpl"></tbody></table></div>
+<div style="margin:8px 0 0"><button type="button" class="btn btn--ghost btn--sm admin" id="chkBtn">↻ Kiểm tra lại trạng thái với Zalo</button></div>
+
+<h3 class="bi-sec">Quy tắc thông báo</h3>
+<p class="cell-muted" style="font-size:13px;margin-bottom:8px">Số ngày so với ngày đến hạn (hoá đơn) hoặc ngày hết hạn (hợp đồng): âm là trước, dương là sau. Bỏ “Cần duyệt” thì tin tự gửi không qua nhân viên.</p>
+<div class="table-wrap"><table class="data"><thead><tr><th>Thông báo</th><th>Bật</th><th>Số ngày</th><th>Cần duyệt</th><th>Cách nhau (ngày)</th><th>Tối đa (lần)</th><th></th></tr></thead><tbody id="rules"></tbody></table></div>
+
+<div class="zl-grid2" style="margin-top:16px">
+    <section class="card admin" aria-labelledby="h3"><h3 id="h3">Gửi thử Zalo (chế độ development)</h3>
+        <p class="cell-muted" style="font-size:13px">Zalo chỉ cho gửi thử tới số điện thoại là quản trị viên của ứng dụng/OA và không tính phí.</p>
+        <form id="testForm" class="zl-form" style="margin-top:10px">
+            <label class="field"><span class="field__label">Số điện thoại quản trị viên</span><input class="field__input" id="tPhone" inputmode="tel" required/></label>
+            <label class="field"><span class="field__label">Mẫu</span><select class="field__select" id="tPurpose"></select></label>
+            <div style="display:flex;align-items:flex-end"><button type="submit" class="btn btn--primary">Gửi thử</button></div>
+        </form>
+        <p id="tRes" style="font-size:13px;margin-top:8px" aria-live="polite"></p>
+    </section>
+    <section class="card admin" aria-labelledby="h4"><h3 id="h4">Nhật ký kỹ thuật</h3>
+        <p class="cell-muted" style="font-size:13px">200 lần gọi Zalo và 100 sự kiện webhook gần nhất. Không lưu token hay nội dung tin.</p>
+        <button type="button" class="btn btn--ghost btn--sm" id="logBtn" style="margin-top:10px">Xem nhật ký</button>
+        <div id="logs" style="max-height:360px;overflow:auto;margin-top:10px;font-size:12px"></div>
+    </section>
+</div>
+</div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script src="../assets/zalo.js?v=202612111121"></script>
+<script>
+const $ = (id) => document.getElementById(id), E = AG.esc, vnd = AG.fmt.vnd;
+const VARS = ['customer_name', 'room_code', 'building_name', 'invoice_code', 'billing_month', 'total_amount', 'paid_amount', 'amount_due', 'due_date', 'bank_info', 'contract_code', 'end_date', 'issue_code', 'issue_title'];
+const ACC = { connected: ['Đã kết nối', 'pill--green'], expired: ['Đang làm mới token', 'pill--amber'], revoked: ['Cần kết nối lại', 'pill--red'], disconnected: ['Đã ngắt', 'pill--grey'] };
+let OV = null, admin = false;
+
+const params2text = (p) => Object.entries(p || {}).map(([k, v]) => `${k} = ${v}`).join('\n');
+function text2params(t) {
+    const o = {};
+    for (const line of t.split('\n').map(s => s.trim()).filter(Boolean)) {
+        const m = line.match(/^([\w.-]+)\s*=\s*(.+)$/); if (!m) throw { error: { message: `Dòng tham số không đúng dạng "tên = biến": ${line}` } };
+        o[m[1]] = m[2].trim();
+    }
+    return o;
+}
+const dis = () => admin ? '' : 'disabled';
+
+function render() {
+    const o = OV, a = o.account, s = o.settings, w = o.worker;
+    admin = !!o.is_admin;
+    document.querySelectorAll('.admin').forEach(x => { x.hidden = !admin; });
+    $('strip').innerHTML = ZL.strip(o);
+    const alive = w?.at && (Date.now() - new Date(w.at)) < 60000;
+    const base = (o.redirect_uri || '').replace(/\/zalo\/oauth\/callback$/, '');
+    $('acc').innerHTML = [
+        ['Chế độ', o.mode === 'mock' ? '🧪 Giả lập (không gửi tin thật)' : '🟢 Thật (live)'],
+        ['Trạng thái', a ? ZL.pill(ACC, a.status) + (a.last_error && a.status !== 'connected' ? `<br/><small class="cell-muted">${E(a.last_error)}</small>` : '') : '<span class="pill pill--grey">Chưa kết nối</span>', 1],
+        ...(a ? [['OA', `${E(a.name || '')} <small class="cell-muted">${E(a.oa_id || '')}</small>`, 1], ['Token hết hạn', a.access_expires ? E(ZL.time(a.access_expires)) + ' <small class="cell-muted">(tự làm mới)</small>' : '—', 1],
+                 ['Cần kết nối lại trước', a.refresh_expires ? E(AG.fmt.date(a.refresh_expires)) : '—']] : []),
+        ['Worker', alive ? `✅ đang chạy · ${E(ZL.ago(w.at))}` : `⚠️ không chạy${w?.at ? ' từ ' + E(ZL.ago(w.at)) : ''}`, 1],
+        ['Sự kiện webhook gần nhất', o.webhook?.at ? `${E(o.webhook.event || '')} · ${E(ZL.ago(o.webhook.at))}` : 'chưa nhận', 1],
+        ...(admin ? [['App ID', E(o.app_id || '— chưa nhập —')], ['Webhook URL (khai trên Zalo)', `<code>${E(base + '/zalo/webhook')}</code>`, 1], ['Callback URL (khai trên Zalo)', `<code>${E(o.redirect_uri || '')}</code>`, 1]] : []),
+    ].map(([k, v, raw]) => `<dt>${k}</dt><dd>${raw ? v : E(v)}</dd>`).join('');
+    $('accBtns').innerHTML = admin ? `<button type="button" class="btn btn--primary" id="connBtn">${a && a.status !== 'disconnected' ? 'Kết nối lại OA' : 'Kết nối Zalo OA'}</button>` + (a && a.status !== 'disconnected' ? '<button type="button" class="btn btn--ghost" id="discBtn">Ngắt kết nối</button>' : '') : '<p class="cell-muted" style="font-size:13px">Chỉ quản trị kết nối hoặc ngắt OA.</p>';
+
+    $('sEnabled').checked = !!s.enabled; $('sFrom').value = s.send_from; $('sTo').value = s.send_to; $('sBudget').value = s.budget_month; $('sName').value = s.oa_name || ''; $('sQuick').value = (s.quick_replies || []).join('\n');
+    $('setForm').querySelectorAll('input, textarea, button').forEach(x => { x.disabled = !admin; });
+
+    $('vars').innerHTML = VARS.map(v => `<code>${v}</code>`).join(', ');
+    $('tpl').innerHTML = (o.templates || []).map(t => `<tr data-p="${E(t.purpose)}">
+        <td class="cell-strong">${E(t.label)}</td>
+        <td><input class="field__input" data-f="template_id" value="${E(t.template_id || '')}" style="width:110px" aria-label="Mã mẫu ${E(t.label)}" ${dis()}/></td>
+        <td><textarea class="field__textarea" data-f="params" rows="2" style="min-width:220px;min-height:52px;font:12px ui-monospace,Consolas,monospace" aria-label="Tham số ${E(t.label)}" ${dis()}>${E(params2text(t.params))}</textarea></td>
+        <td><label class="pick"><input type="checkbox" data-f="uid_ok" ${t.uid_ok ? 'checked' : ''} ${dis()}/><span>Có</span></label></td>
+        <td>${ZL.pill(ZL.TPL, t.template_id ? t.status : 'NONE')}${t.reason ? `<br/><small class="cell-muted">${E(t.reason)}</small>` : ''}${t.checked_at ? `<br/><small class="cell-muted">kiểm tra ${E(ZL.ago(t.checked_at))}</small>` : ''}</td>
+        <td>${t.price_sdt != null ? `SĐT ${E(vnd(t.price_sdt))}` : ''}${t.price_uid != null ? `<br/>Zalo ${E(vnd(t.price_uid))}` : ''}</td>
+        <td>${admin ? '<button type="button" class="btn btn--ghost btn--sm" data-save="tpl">Lưu</button>' : ''}</td></tr>`).join('');
+    const label = Object.fromEntries((o.templates || []).map(t => [t.purpose, t.label]));
+    $('rules').innerHTML = (o.rules || []).map(r => `<tr data-p="${E(r.purpose)}">
+        <td class="cell-strong">${E(label[r.purpose] || r.purpose)}</td>
+        <td><input type="checkbox" data-f="enabled" ${r.enabled ? 'checked' : ''} aria-label="Bật" ${dis()}/></td>
+        <td><input type="number" class="field__input" data-f="offset_days" value="${E(r.offset_days)}" style="width:80px" aria-label="Số ngày" ${dis()}/></td>
+        <td><input type="checkbox" data-f="approval" ${r.approval ? 'checked' : ''} aria-label="Cần duyệt" ${dis()}/></td>
+        <td><input type="number" class="field__input" data-f="min_gap_days" value="${E(r.min_gap_days)}" min="0" style="width:80px" aria-label="Cách nhau" ${dis()}/></td>
+        <td><input type="number" class="field__input" data-f="max_times" value="${E(r.max_times)}" min="1" max="5" style="width:70px" aria-label="Tối đa" ${dis()}/></td>
+        <td>${admin ? '<button type="button" class="btn btn--ghost btn--sm" data-save="rule">Lưu</button>' : ''}</td></tr>`).join('');
+    $('tPurpose').innerHTML = (o.templates || []).filter(t => t.template_id).map(t => `<option value="${E(t.purpose)}">${E(t.label)}</option>`).join('') || '<option value="">Chưa có mẫu nào có mã</option>';
+
+    // Kênh hoạt động + Telegram
+    const tg = o.telegram || {};
+    document.querySelectorAll('input[name="chan"]').forEach(x => { x.checked = x.value === o.channel; x.disabled = !admin; });
+    $('chZ').textContent = `· ${o.linked_zalo || 0} khách đã liên kết` + (o.channel === 'zalo' ? ' · đang dùng' : '');
+    $('chT').textContent = `· ${tg.linked || 0} khách đã liên kết` + (o.channel === 'telegram' ? ' · đang dùng' : '');
+    const polled = tg.poll?.at && (Date.now() - new Date(tg.poll.at)) < 90000;
+    $('tgAcc').innerHTML = [
+        ['Chế độ', !tg.configured ? '— chưa nhập bot token —' : tg.mode === 'mock' ? '🧪 Giả lập (không gửi tin thật)' : '🟢 Thật (api.telegram.org)'],
+        ['Bot', tg.bot?.username ? `<a href="https://t.me/${encodeURIComponent(tg.bot.username)}" target="_blank" rel="noopener">@${E(tg.bot.username)}</a> <small class="cell-muted">${E(tg.bot.first_name || '')}</small>` : '<span class="pill pill--grey">Chưa xác nhận token</span>', 1],
+        ['Nhận tin', tg.poll?.at ? (polled ? `✅ đang nhận · ${E(ZL.ago(tg.poll.at))}` : `⚠️ lần cuối ${E(ZL.ago(tg.poll.at))}`) : 'chưa chạy', 1],
+        ['Chi phí', 'Miễn phí (Bot API)'],
+    ].map(([k, v, raw]) => `<dt>${k}</dt><dd>${raw ? v : E(v)}</dd>`).join('');
+    $('tgVars').innerHTML = VARS.map(v => `<code>{${v}}</code>`).join(', ');
+    $('tgTpl').innerHTML = (o.templates || []).map(t => `<tr data-p="${E(t.purpose)}">
+        <td class="cell-strong" style="width:200px">${E(t.label)}</td>
+        <td><textarea class="field__textarea" data-f="tg_text" rows="3" maxlength="4000" style="min-width:320px;width:100%" aria-label="Nội dung Telegram ${E(t.label)}" ${dis()}>${E(t.tg_text || '')}</textarea></td>
+        <td>${admin ? '<button type="button" class="btn btn--ghost btn--sm" data-save="tg">Lưu</button>' : ''}</td></tr>`).join('');
+    $('ttPurpose').innerHTML = (o.templates || []).filter(t => t.tg_text).map(t => `<option value="${E(t.purpose)}">${E(t.label)}</option>`).join('') || '<option value="">Chưa có nội dung nào</option>';
+}
+async function loadTgConvs() {
+    if (!admin) return;
+    const cs = await ZL.call('conversations', { channel: 'telegram' }).catch(() => []);
+    const cur = $('ttConv').value;
+    $('ttConv').innerHTML = cs.map(c => `<option value="${E(c.id)}">${E(c.display_name || c.tenant_name || 'Khách #' + c.id)}${c.tenant_name ? ' · ' + E(c.tenant_name) : ''}</option>`).join('') || '<option value="">Chưa có ai nhắn bot</option>';
+    if (cur) $('ttConv').value = cur;
+}
+async function load() { OV = await ZL.call('overview'); render(); loadTgConvs(); }
+const reload = () => load().catch(e => AG.toast(ZL.msg(e), 'error'));
+
+$('accBtns').addEventListener('click', async (e) => {
+    try {
+        if (e.target.id === 'connBtn') {
+            if (!await AG.ask({ title: 'Kết nối Zalo OA?', text: 'Trang cấp quyền của Zalo sẽ mở ra. Đăng nhập bằng tài khoản quản trị OA và bấm “Cho phép”. Sau đó quay lại trang này.', ok: 'Mở trang Zalo' })) return;
+            const r = await ZL.call('oauth_start'); window.open(r.url, '_blank', 'noopener');
+            AG.toast('Đang chờ Zalo xác nhận…'); let n = 0; const t = setInterval(async () => { n++; await load().catch(() => {}); if (OV.account?.status === 'connected' || n > 60) clearInterval(t); }, 3000);
+        } else if (e.target.id === 'discBtn') {
+            if (!await AG.confirmDelete({ title: 'Ngắt kết nối Zalo OA?', text: 'Website xoá token đã lưu, ngừng gửi tin và không nhận được trả lời từ website. Tin đang chờ vẫn được giữ, gửi tiếp khi kết nối lại.', note: 'Kết nối lại bất cứ lúc nào bằng nút Kết nối Zalo OA.', ok: 'Ngắt kết nối' })) return;
+            await ZL.call('disconnect'); AG.toast('Đã ngắt kết nối', 'success'); reload();
+        }
+    } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+$('setForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const on = $('sEnabled').checked;
+    if (on && !OV.settings.enabled && !await AG.ask({ title: 'Bật thông báo tự động?', text: 'Hệ thống bắt đầu lập danh sách thông báo cho hoá đơn và hợp đồng phát sinh từ bây giờ. Quy tắc “Cần duyệt” vẫn giữ tin chờ nhân viên duyệt.' + (OV.mode === 'live' ? ' Tin được duyệt sẽ gửi thật và tính phí.' : ''), ok: 'Bật' })) return;
+    try {
+        await ZL.call('settings_set', { settings: { enabled: on, send_from: +$('sFrom').value, send_to: +$('sTo').value, budget_month: +$('sBudget').value, oa_name: $('sName').value.trim(),
+            quick_replies: $('sQuick').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 12) } });
+        AG.toast('Đã lưu cài đặt', 'success'); reload();
+    } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-save]'); if (!b) return;
+    const tr = b.closest('tr'), f = (k) => tr.querySelector(`[data-f="${k}"]`), p = tr.dataset.p;
+    try {
+        if (b.dataset.save === 'tg') await ZL.call('tg_template_set', { purpose: p, tg_text: f('tg_text').value });
+        else if (b.dataset.save === 'tpl') await ZL.call('template_set', { purpose: p, template_id: f('template_id').value.trim(), params: text2params(f('params').value), uid_ok: f('uid_ok').checked });
+        else {
+            if (!f('approval').checked && !await AG.ask({ title: 'Cho tin tự gửi không cần duyệt?', text: 'Thông báo loại này sẽ gửi thẳng cho khách khi đến hạn, không qua nhân viên kiểm tra. Chỉ nên làm khi mẫu tin và dữ liệu đã chạy ổn định.', ok: 'Đồng ý' })) { f('approval').checked = true; return; }
+            await ZL.call('rule_set', { purpose: p, enabled: f('enabled').checked, approval: f('approval').checked, offset_days: +f('offset_days').value, min_gap_days: +f('min_gap_days').value, max_times: +f('max_times').value });
+        }
+        AG.toast('Đã lưu', 'success'); reload();
+    } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+$('chkBtn').addEventListener('click', async () => { try { await ZL.call('template_check'); AG.toast('Worker sẽ kiểm tra lại trong vài giây', 'success'); setTimeout(reload, 8000); } catch (er) { AG.toast(ZL.msg(er), 'error'); } });
+$('testForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!$('tPurpose').value) return AG.toast('Chưa có mẫu nào có mã mẫu', 'error');
+    try {
+        const r = await ZL.call('test_send', { phone: $('tPhone').value, purpose: $('tPurpose').value });
+        $('tRes').textContent = '⏳ Đã xếp hàng, đang chờ worker gửi…';
+        let n = 0; const t = setInterval(async () => {
+            n++; const s = await ZL.call('job_status', { id: r.job_id }).catch(() => null);
+            if (s && ['sent', 'failed'].includes(s.status)) { clearInterval(t); $('tRes').textContent = s.status === 'sent' ? '✅ Zalo đã nhận tin thử' + (s.delivered_at ? ', máy đã nhận' : '') : `⚠️ Lỗi ${s.error_code || ''}: ${ZL.ZERR[s.error_code] || s.error || ''}`; }
+            else if (n > 40) { clearInterval(t); $('tRes').textContent = s?.error ? '⏳ Chưa gửi: ' + s.error : '⏳ Chưa gửi. Kiểm tra worker đang chạy và trong khung giờ gửi.'; }
+        }, 1500);
+    } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+$('chForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const to = document.querySelector('input[name="chan"]:checked')?.value;
+    if (!to || to === OV.channel) return AG.toast('Kênh này đang được dùng');
+    const name = to === 'telegram' ? 'Telegram' : 'Zalo OA', old = to === 'telegram' ? 'Zalo' : 'Telegram';
+    const extra = to === 'telegram' ? ` Khách chưa liên kết Telegram (${(OV.active_tenants || 0) - (OV.telegram?.linked || 0)} người đang thuê) sẽ KHÔNG nhận được thông báo; danh sách hiện ở trang Thông báo để nhân viên báo trực tiếp.` : '';
+    if (!await AG.ask({ title: `Đổi kênh CSKH sang ${name}?`, text: `Thông báo đang chờ duyệt/chờ gửi của ${old} sẽ bị huỷ và lập lại cho ${name}. Hội thoại ${old} chuyển sang chỉ xem.` + extra, ok: 'Đổi kênh' })) return;
+    try {
+        const r = await ZL.call('settings_set', { settings: { active_channel: to } });
+        AG.toast(`Đã chuyển sang ${name}` + (r.cancelled_jobs ? ` · huỷ ${r.cancelled_jobs} thông báo của kênh cũ` : ''), 'success'); reload();
+    } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+$('tgTestForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!$('ttConv').value || !$('ttPurpose').value) return AG.toast('Chọn hội thoại và nội dung', 'error');
+    try {
+        const r = await ZL.call('tg_test_send', { conversation_id: +$('ttConv').value, purpose: $('ttPurpose').value });
+        $('ttRes').textContent = '⏳ Đã xếp hàng, đang chờ worker gửi…';
+        let n = 0; const t = setInterval(async () => {
+            n++; const s = await ZL.call('job_status', { id: r.job_id }).catch(() => null);
+            if (s && ['sent', 'failed'].includes(s.status)) { clearInterval(t); $('ttRes').textContent = s.status === 'sent' ? '✅ Telegram đã nhận tin thử' : `⚠️ Lỗi ${s.error_code || ''}: ${ZL.ZERR[s.error_code] || s.error || ''}`; }
+            else if (n > 40) { clearInterval(t); $('ttRes').textContent = s?.error ? '⏳ Chưa gửi: ' + s.error : '⏳ Chưa gửi. Kiểm tra worker đang chạy.'; }
+        }, 1500);
+    } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+$('logBtn').addEventListener('click', async () => {
+    try {
+        const L = await ZL.call('logs');
+        $('logs').innerHTML = `<table class="data"><thead><tr><th>Lúc</th><th>Gọi</th><th>HTTP</th><th>Mã</th><th>ms</th></tr></thead><tbody>${L.api.map(x => `<tr><td>${E(ZL.time(x.at))}</td><td>${E(x.endpoint)}${x.message ? `<br/><small class="cell-muted">${E(x.message)}</small>` : ''}</td><td>${E(x.http)}</td><td>${E(x.error)}</td><td>${E(x.ms)}</td></tr>`).join('')}</tbody></table>
+            <h4 style="margin:12px 0 6px">Sự kiện webhook</h4><table class="data"><thead><tr><th>Nhận lúc</th><th>Sự kiện</th><th>Xử lý</th></tr></thead><tbody>${L.events.map(x => `<tr><td>${E(ZL.time(x.received_at))}</td><td>${E(x.event_name)}</td><td>${x.error ? '⚠️ ' + E(x.error) : x.processed_at ? '✓' : '⏳'}</td></tr>`).join('')}</tbody></table>`;
+    } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+
+if (!ZL.ok()) ZL.offline($('main'));
+else { reload(); setInterval(() => { if (!document.hidden && !document.activeElement?.closest('form, table')) load().catch(() => {}); }, 20000); }
+</script>
+</body></html>

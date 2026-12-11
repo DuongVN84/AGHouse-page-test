@@ -1,0 +1,98 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Xuất dữ liệu — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="finance" data-sub="export" data-need="finance:export">
+<div class="page-head"><div><h1>Xuất dữ liệu</h1><div class="sub">Gửi kế toán hoặc cất làm sổ sách. File không có số căn cước và số hộ chiếu.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost only-phone" href="finance.html">Sổ thu chi</a><a class="btn btn--ghost only-phone" href="finance-report.html">Báo cáo</a></div></div>
+<div class="ex-grid">
+    <div>
+        <div class="card">
+            <div class="fin-cats" id="mode"><label class="pick"><input type="radio" name="mode" value="one"/><span>Từng loại</span></label><label class="pick"><input type="radio" name="mode" value="all" checked/><span>Toàn bộ dữ liệu</span></label></div>
+            <div class="fin-head" style="margin-top:16px"><h3>Dữ liệu</h3><label id="allBox" class="ex-all"><input type="checkbox" id="all" checked/> Chọn tất cả</label></div>
+            <div class="ex-sets" id="sets">Đang tải…</div>
+            <fieldset class="field fin-cats"><legend class="field__label">Toà nhà</legend><div id="blds"></div></fieldset>
+            <fieldset class="field fin-cats"><legend class="field__label">Thời gian</legend><div id="times"></div></fieldset>
+            <div class="form-grid form-grid--2" id="custom" style="display:none;max-width:420px"><label class="field"><span class="field__label">Từ ngày</span><input type="date" id="from" class="field__input"/></label><label class="field"><span class="field__label">Đến ngày</span><input type="date" id="to" class="field__input"/></label></div>
+            <p class="field__hint" style="margin-top:10px">Thời gian áp dụng cho hợp đồng còn hiệu lực trong khoảng, hoá đơn và chỉ số theo kỳ, thu chi và sự cố theo ngày. Toà nhà, khách thuê và xe luôn lấy danh sách hiện tại.</p>
+        </div>
+        <div style="text-align:right;margin-top:14px"><button type="button" class="btn btn--primary btn--lg" id="go" disabled>⬇ Xuất file</button></div>
+    </div>
+    <div class="card ex-preview"><h3 style="font-size:16px">Xem trước</h3><div class="cell-strong" id="pvName" style="margin-top:10px;overflow-wrap:anywhere"></div><div class="cell-muted" id="pvSub" style="font-size:12.5px"></div>
+        <table class="now" style="margin-top:10px"><thead><tr><th>File</th><td>Dòng</td></tr></thead><tbody id="pv"></tbody></table></div>
+</div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/xlsx.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const $ = (id) => document.getElementById(id), M = 'num', NG = 'date';
+const ROOM = { vacant: 'Trống', occupied: 'Đang thuê', maintenance: 'Bảo trì', reserved: 'Đã cọc' }, CON = { active: 'Đang hiệu lực', ended: 'Đã kết thúc', cancelled: 'Đã huỷ' }, INV = { draft: 'Nháp', sent: 'Đã gửi', partial: 'Thu một phần', paid: 'Đã thu', overdue: 'Quá hạn', cancelled: 'Đã huỷ' };
+const VEH = { motorbike: 'Xe máy', car: 'Ô tô', bicycle: 'Xe đạp', electric: 'Xe điện' }, PRI = { low: 'Thấp', medium: 'Vừa', high: 'Cao', urgent: 'Khẩn cấp' }, ISS = { new: 'Mới', in_progress: 'Đang xử lý', done: 'Hoàn tất', cancelled: 'Đã huỷ' }, LIVE = { living: 'Đang ở', left: 'Đã chuyển đi', none: 'Chưa xếp phòng' };
+const b = (x) => x.room?.building?.name || x.building?.name || '', r = (x) => x.room?.code || '', ky = (x) => `${String(x.month).padStart(2, '0')}/${x.year}`;
+// Mỗi loại: [tên, tên file, số lượng hiện trên ô, các sheet]. Sheet: [tên, dòng, [tên cột, độ rộng, kiểu, giá trị]]
+const SETS = {
+    buildings: ['Toà nhà và phòng', 'Toa nha va phong', l => `${l.length} toà nhà, ${l.reduce((s, x) => s + x.rooms.length, 0)} phòng`, [
+        ['Toà nhà', l => l, [['Mã', 10, 0, x => x.code], ['Tên toà', 26, 0, x => x.name], ['Địa chỉ', 44, 0, x => x.address], ['Số tầng', 9, M, x => x.floors], ['Số phòng', 10, M, x => x.rooms.length], ['Đang thuê', 10, M, x => x.rooms.filter(y => y.status === 'occupied').length], ['Giá điện', 12, M, x => x.elec_price], ['Giá nước', 12, M, x => x.water_price], ['Phí dịch vụ', 12, M, x => x.service_fee]]],
+        ['Phòng', l => l.flatMap(x => x.rooms.map(y => ({ ...y, b: x.name }))), [['Toà nhà', 26, 0, x => x.b], ['Phòng', 10, 0, x => x.code], ['Tầng', 8, 0, x => x.floor], ['Diện tích (m²)', 13, M, x => x.area], ['Giá thuê', 14, M, x => x.base_price], ['Trạng thái', 14, 0, x => ROOM[x.status] || x.status], ['Khách đang thuê', 28, 0, x => x.tenant], ['Thuê gộp', 18, 0, x => x.group?.code || '']]]]],
+    tenants: ['Khách thuê', 'Khach thue', l => `${l.length} người`, [['Khách thuê', l => l, [['Họ tên', 28, 0, x => x.name], ['Số điện thoại', 15, 0, x => x.phone], ['Ngày sinh', 12, NG, x => x.dob], ['Quê quán', 24, 0, x => x.hometown], ['Địa chỉ thường trú', 40, 0, x => x.current_address], ['Toà nhà', 24, 0, b], ['Phòng', 10, 0, r], ['Tình trạng', 16, 0, x => LIVE[x.state]]]]]],
+    contracts: ['Hợp đồng', 'Hop dong', l => `${l.length} hợp đồng`, [['Hợp đồng', l => l, [['Số hợp đồng', 22, 0, x => x.code], ['Toà nhà', 24, 0, b], ['Phòng', 10, 0, r], ['Khách thuê', 28, 0, x => x.tenant?.name], ['Từ ngày', 12, NG, x => x.start_date], ['Đến ngày', 12, NG, x => x.end_date], ['Giá thuê', 14, M, x => x.rent], ['Tiền cọc', 14, M, x => x.deposit], ['Số người', 9, M, x => x.num_tenants], ['Trạng thái', 16, 0, x => CON[x.status] || x.status]]]]],
+    invoices: ['Hoá đơn', 'Hoa don', l => `${l.length} hoá đơn`, [['Hoá đơn', l => l, [['Mã', 20, 0, x => x.code], ['Kỳ', 10, 0, ky], ['Toà nhà', 24, 0, b], ['Phòng', 10, 0, r], ['Khách thuê', 28, 0, x => x.tenant?.name], ['Tiền phòng', 14, M, x => x.subtotal_rent], ['Tiền điện', 13, M, x => x.subtotal_elec], ['Tiền nước', 13, M, x => x.subtotal_water], ['Dịch vụ', 13, M, x => x.subtotal_service], ['Gửi xe', 12, M, x => x.subtotal_vehicle], ['Khác', 12, M, x => x.subtotal_other], ['Giảm trừ', 12, M, x => x.discount], ['Tổng cộng', 14, M, x => x.total, 1], ['Đã thu', 14, M, x => x.paid, 1], ['Còn nợ', 14, M, x => Math.max(0, x.total - x.paid), 1], ['Hạn trả', 12, NG, x => x.due_date], ['Trạng thái', 15, 0, x => INV[x.status] || x.status]]]]],
+    finance: ['Thu chi', 'Thu chi', l => `${l.length} phiếu`, [['Thu chi', l => l, [['Ngày', 12, NG, x => x.date], ['Kỳ', 14, 0, x => Fin.label(x.period)], ['Tiêu đề', 34, 0, x => x.title], ['Nội dung', 36, 0, x => x.note], ['Loại', 20, 0, x => x.category_name], ['Toà nhà', 24, 0, x => x.building?.name || 'Khoản chung'], ['Người thu, chi', 22, 0, x => x.payer], ['Hình thức', 14, 0, x => x.method === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt'], ['Thu', 14, M, x => x.type === 'income' ? x.amount : '', 1], ['Chi', 14, M, x => x.type === 'expense' ? x.amount : '', 1]]]]],
+    readings: ['Chỉ số điện nước', 'Chi so dien nuoc', l => `${l.length} lần ghi`, [['Chỉ số', l => l, [['Kỳ', 10, 0, ky], ['Toà nhà', 24, 0, b], ['Phòng', 10, 0, r], ['Điện đầu', 12, M, x => x.elec_start], ['Điện cuối', 12, M, x => x.elec_end], ['Điện dùng', 12, M, x => x.elec_end - x.elec_start, 1], ['Nước đầu', 12, M, x => x.water_start], ['Nước cuối', 12, M, x => x.water_end], ['Số người', 10, M, x => x.num_persons]]]]],
+    vehicles: ['Xe', 'Xe', l => `${l.length} xe`, [['Xe', l => l, [['Biển số', 16, 0, x => x.plate_number], ['Loại xe', 12, 0, x => VEH[x.vehicle_type] || 'Xe'], ['Hiệu', 16, 0, x => x.brand], ['Màu', 12, 0, x => x.color], ['Chủ xe', 28, 0, x => x.tenant?.name], ['Toà nhà', 24, 0, b], ['Phòng', 10, 0, r], ['Phí gửi / tháng', 15, M, x => x.monthly_fee, 1]]]]],
+    issues: ['Sự cố', 'Su co', l => `${l.length} sự cố`, [['Sự cố', l => l, [['Mã', 12, 0, x => x.code], ['Ngày báo', 12, NG, x => x.day], ['Tiêu đề', 36, 0, x => x.title], ['Toà nhà', 24, 0, x => x.building?.name], ['Phòng', 10, 0, r], ['Mức độ', 12, 0, x => PRI[x.priority] || x.priority], ['Người xử lý', 20, 0, x => x.assignee], ['Chi phí', 14, M, x => x.cost, 1], ['Trạng thái', 14, 0, x => ISS[x.status] || x.status]]]]],
+};
+const y = Fin.thisMonth.slice(0, 4), TIMES = { month: [Fin.label(Fin.thisMonth).replace('/' + y, ''), ...Fin.bounds(Fin.thisMonth)], three: ['3 tháng gần đây', Fin.bounds(Fin.add(Fin.thisMonth, -2))[0], Fin.bounds(Fin.thisMonth)[1]], year: ['Năm ' + y, y + '-01-01', y + '-12-31'], ever: ['Từ đầu', '', ''], custom: ['Chọn ngày'] };
+let data = null, mode = 'all', multi = new Set(Object.keys(SETS)), one = 'finance', time = 'year', blds = new Set(), list = [], seq = 0;
+const range = () => time === 'custom' ? [$('from').value, $('to').value] : TIMES[time].slice(1), chosen = () => (mode === 'one' ? [one] : Object.keys(SETS).filter(k => multi.has(k))).filter(k => data?.[k]);
+const pick = (type, name, v, t, on) => `<label class="pick"><input type="${type}" name="${name}" value="${AG.esc(v)}" ${on ? 'checked' : ''}/><span>${AG.esc(t)}</span></label>`;
+
+function stamp() { const [f, t] = range(); return time === 'year' ? y : time === 'ever' ? 'tu dau' : time === 'month' ? Fin.thisMonth : `${f || 'tu dau'} den ${t || 'nay'}`; }
+const fileName = () => chosen().length === 1 ? `${SETS[chosen()[0]][1]} ${stamp()}.xlsx` : `AGHouse du lieu ${stamp()}.zip`;
+const lines = (k) => SETS[k][3].reduce((s, [, rows]) => s + rows(data[k]).length, 0);
+function render() {
+    $('allBox').style.display = mode === 'all' ? '' : 'none';
+    const usable = Object.keys(SETS).filter(k => data[k]); $('all').checked = usable.every(k => multi.has(k)); $('all').indeterminate = !$('all').checked && usable.some(k => multi.has(k));
+    $('sets').innerHTML = Object.entries(SETS).map(([k, [n, , count]]) => `<label class="ex-set ${data[k] ? '' : 'is-off'}"><input type="${mode === 'one' ? 'radio' : 'checkbox'}" name="set" value="${k}" ${data[k] ? '' : 'disabled'} ${data[k] && (mode === 'one' ? one === k : multi.has(k)) ? 'checked' : ''}/><b>${n}</b><span>${data[k] ? count(data[k]) : 'Không có quyền'}</span></label>`).join('');
+    const c = chosen(); $('go').disabled = !c.length;
+    $('pvName').textContent = c.length ? fileName() : 'Chưa chọn dữ liệu'; $('pvSub').textContent = c.length ? `${c.length} file Excel` : '';
+    $('pv').innerHTML = c.map(k => `<tr><th scope="row">${SETS[k][1]}.xlsx</th><td>${AG.fmt.num(lines(k))}</td></tr>`).join('');
+}
+function chips() {
+    $('blds').innerHTML = pick('checkbox', 'b', '', 'Tất cả toà nhà', !blds.size) + list.map(x => pick('checkbox', 'b', x.id, x.name, blds.has(String(x.id)))).join('');
+    $('times').innerHTML = Object.entries(TIMES).map(([k, [n]]) => pick('radio', 't', k, n, k === time)).join(''); $('custom').style.display = time === 'custom' ? '' : 'none';
+}
+async function load() {
+    const n = ++seq, [from, to] = range(); $('go').disabled = true;
+    if (from && to && from > to) return AG.toast('Ngày bắt đầu phải trước ngày kết thúc', 'error');
+    try { const d = (await AG.api('/export/data?' + new URLSearchParams({ buildings: [...blds].join(','), from: from || '', to: to || '' }))).data; if (n === seq) { data = d; render(); } }
+    catch (e) { $('sets').textContent = e.error?.message || 'Lỗi tải dữ liệu'; }
+}
+function book(k) {
+    const [f, t] = range(), span = ['buildings', 'tenants', 'vehicles'].includes(k) ? 'Danh sách ngày ' + AG.fmt.date(Fin.today) : f || t ? `${f ? AG.fmt.date(f) : '…'} – ${t ? AG.fmt.date(t) : '…'}` : 'Từ đầu đến nay', where = blds.size ? list.filter(x => blds.has(String(x.id))).map(x => x.name).join(', ') : 'Tất cả toà nhà';
+    return Xlsx.build(SETS[k][3].map(([name, get, cols]) => {
+        const rows = get(data[k]).map(x => cols.map(c => c[3](x)));
+        return { name, lines: [name, `${where} · ${span}`], cols: cols.map(c => c.slice(0, 3)), rows, total: rows.length && cols.some(c => c[4]) ? cols.map((c, i) => c[4] ? rows.reduce((s, q) => s + (Number(q[i]) || 0), 0) : i ? '' : 'Tổng') : null };
+    }));
+}
+$('go').onclick = async () => {
+    const c = chosen(), name = fileName(); $('go').disabled = true;
+    try { ContractDoc.download(c.length === 1 ? book(c[0]) : await Xlsx.zip(c.map(k => ({ name: SETS[k][1] + '.xlsx', blob: book(k) }))), name); AG.toast('Đã tải ' + name, 'success'); } catch (e) { AG.toast('Lỗi tạo file: ' + e.message, 'error'); }
+    $('go').disabled = false;
+};
+$('mode').addEventListener('change', (e) => { mode = e.target.value; if (data) render(); });
+$('sets').addEventListener('change', (e) => { const k = e.target.value; if (mode === 'one') one = k; else if (e.target.checked) multi.add(k); else multi.delete(k); render(); $('sets').querySelector(`[value=${k}]`).focus(); });
+$('all').addEventListener('change', () => { multi = new Set($('all').checked ? Object.keys(SETS) : []); render(); });
+$('blds').addEventListener('change', (e) => { const k = e.target.value; if (!k) blds.clear(); else if (e.target.checked) blds.add(k); else blds.delete(k); chips(); $('blds').querySelector(`[value="${k}"]`).focus(); load(); });
+$('times').addEventListener('change', (e) => { if (e.target.value === 'custom' && !$('from').value) [$('from').value, $('to').value] = [Fin.bounds(Fin.thisMonth)[0], Fin.today]; time = e.target.value; chips(); $('times').querySelector(`[value=${time}]`).focus(); load(); });
+$('from').onchange = $('to').onchange = load;
+AG.api('/buildings').then(({ data: d }) => { list = d.data; chips(); return load(); }).catch(e => AG.toast(e.error?.message || 'Lỗi', 'error'));
+</script>
+</body></html>

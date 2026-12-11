@@ -1,0 +1,214 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Hộp thư CSKH — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="zalo">
+<div class="page-head">
+    <div><h1>Hộp thư CSKH</h1><div class="sub">Tin khách nhắn qua Zalo OA và Telegram. Trả lời ở đây, khách nhận trong ứng dụng đã nhắn. Chỉ trả lời được trên kênh đang dùng.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost only-phone" href="zalo-notify.html">Thông báo</a><a class="btn btn--ghost only-phone" href="zalo-links.html">Liên kết khách</a></div>
+</div>
+<div id="strip"></div>
+<div id="main">
+<div class="zl-inbox" id="inbox">
+    <div class="card zl-listcard">
+        <div class="zl-filter">
+            <div style="display:flex;gap:6px"><input type="search" id="q" class="field__input" placeholder="Tìm tên, nội dung…" aria-label="Tìm hội thoại"/>
+            <select id="chf" class="field__select" style="width:auto" aria-label="Lọc theo kênh"><option value="all">Mọi kênh</option><option value="zalo">💬 Zalo</option><option value="telegram">✈️ Telegram</option></select></div>
+            <div class="tabs" role="tablist" aria-label="Lọc hội thoại">
+                <button type="button" class="tab is-on" data-f="open" role="tab" aria-selected="true">Đang mở</button>
+                <button type="button" class="tab" data-f="unread" role="tab" aria-selected="false">Chưa đọc</button>
+                <button type="button" class="tab" data-f="mine" role="tab" aria-selected="false">Của tôi</button>
+                <button type="button" class="tab" data-f="closed" role="tab" aria-selected="false">Đã đóng</button>
+            </div>
+        </div>
+        <div class="zl-list" id="list" aria-live="polite"><div class="zl-empty">Đang tải…</div></div>
+    </div>
+    <div class="card zl-threadcard" id="threadCard"><div class="zl-empty">Chọn một hội thoại ở bên trái.</div></div>
+    <div class="card zl-sidecard"><div class="zl-side" id="side"></div></div>
+</div>
+</div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script src="../assets/zalo.js?v=202612111121"></script>
+<script>
+const $ = (id) => document.getElementById(id), E = AG.esc;
+const canReply = MockDB.can('zalo', 'create'), canEdit = MockDB.can('zalo', 'edit');
+let filter = 'open', convs = [], cur = null, D = null, stamp = '', busy = false;
+
+const KIND = { image: '🖼 Ảnh', sticker: '🙂 Nhãn dán', audio: '🎤 Ghi âm', video: '🎬 Video', file: '📎 Tệp', location: '📍 Vị trí', link: '🔗 Liên kết', business_card: '👤 Danh thiếp' };
+const VIA = { web: 'website', oa_app: 'ứng dụng Zalo OA', auto: 'tự động', zalo: '', telegram: '' };
+const maxLen = (c) => c?.channel === 'telegram' ? 4096 : 2000;
+const safeUrl = (u) => /^https:\/\//i.test(u || '') ? u : '';
+
+function convRow(c) {
+    const name = c.tenant_name || c.display_name || 'Khách ' + ZL.chName(c.channel);
+    return `<button type="button" class="zl-conv ${String(c.id) === String(cur) ? 'is-on' : ''} ${c.unread ? 'is-unread' : ''}" data-id="${E(c.id)}">
+        <b>${ZL.chIcon(c.channel)} ${E(name)}${c.rooms ? ` <small>· ${E(c.rooms)}</small>` : ''}</b>
+        <small>${c.unread ? `<span class="zl-dot" aria-label="${c.unread} tin chưa đọc">${c.unread}</span> ` : ''}${E(ZL.ago(c.last_msg_at))}</small>
+        <p>${c.readonly ? '<span class="pill pill--grey">chỉ xem</span> ' : ''}${E(c.last_text || '')}</p>
+        ${c.assignee_name || (c.labels || []).length ? `<p>${c.assignee_name ? '👤 ' + E(c.assignee_name) + ' ' : ''}${(c.labels || []).map(l => '#' + E(l)).join(' ')}</p>` : ''}
+    </button>`;
+}
+async function loadList() {
+    const q = $('q').value.trim();
+    const args = { q, channel: $('chf').value, status: filter === 'closed' ? 'closed' : filter === 'open' || filter === 'unread' || filter === 'mine' ? 'open' : 'all', unread: filter === 'unread', mine: filter === 'mine' };
+    convs = await ZL.call('conversations', args);
+    $('list').innerHTML = convs.length ? convs.map(convRow).join('') : `<div class="zl-empty">${q ? 'Không có hội thoại khớp.' : filter === 'unread' ? 'Không còn tin chưa đọc 🎉' : 'Chưa có hội thoại. Khi khách nhắn cho OA, tin sẽ hiện ở đây.'}</div>`;
+}
+
+function msgHtml(m) {
+    const att = (Array.isArray(m.attachment) ? m.attachment : []).map(a => safeUrl(a?.payload?.url) ? `<a href="${E(safeUrl(a.payload.url))}" target="_blank" rel="noopener noreferrer">Mở ${E(KIND[a.type] || 'tệp đính kèm')}</a>` : '').filter(Boolean).join(' · ');
+    const body = m.body || (m.kind !== 'text' ? KIND[m.kind] || '[' + m.kind + ']' : '');
+    const meta = [ZL.time(m.created_at)];
+    if (m.direction === 'out') {
+        meta.push(m.sent_by_name ? E(m.sent_by_name) : VIA[m.via] || '');
+        meta.push(m.status === 'queued' ? '⏳ đang gửi' : m.status === 'failed' ? '⚠️ không gửi được: ' + E(m.error || '') : m.seen_at ? '✓✓ khách đã xem' : '✓ đã gửi');
+    }
+    return `<div class="zl-msg zl-msg--${m.direction} ${m.status === 'failed' ? 'zl-msg--failed' : ''}">${E(body)}${att ? `<br/>${att}` : ''}<small>${meta.filter(Boolean).join(' · ')}</small></div>`;
+}
+function renderThread() {
+    const c = D.conversation, name = D.tenant?.name || c.display_name || 'Khách ' + ZL.chName(c.channel), w = ZL.WIN[c.window] || ZL.WIN.closed;
+    const users = (D.users || []).map(u => `<option value="${E(u.id)}" ${String(u.id) === String(c.assignee_id) ? 'selected' : ''}>${E(u.name)}</option>`).join('');
+    const box = $('thread'), atEnd = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    const draft = $('txt')?.value || '', ML = maxLen(c);
+    // Không gửi được: kênh đang tắt (chỉ xem), Zalo quá 7 ngày, khách chặn bot Telegram
+    const noSend = c.readonly ? `Kênh ${ZL.chName(c.channel)} đang tắt, hội thoại chỉ xem. Kênh đang dùng: ${ZL.chName(c.active_channel)}.`
+        : c.window === 'closed' ? 'Khách chưa nhắn trong 7 ngày, Zalo không cho gửi tin Tư vấn.'
+        : c.window === 'blocked' ? 'Khách đã chặn bot Telegram, không gửi được.' : '';
+    $('threadCard').innerHTML = `
+        <div class="zl-head">
+            <button type="button" class="btn btn--ghost btn--sm zl-back" id="back">← Danh sách</button>
+            <h3>${ZL.chIcon(c.channel)} ${E(name)}</h3>
+            ${c.readonly ? '<span class="pill pill--grey">Chỉ xem</span>' : ''}
+            <span class="pill ${w[1]}" title="${c.channel === 'telegram' ? 'Telegram Bot' : 'Quy định của Zalo về tin Tư vấn'}">${E(w[0])}</span>
+            ${canEdit ? `<label class="sr-only" for="asg">Người phụ trách</label><select id="asg" class="field__select" style="width:auto;padding:5px 8px;font-size:12.5px"><option value="">— Chưa phân công —</option>${users}</select>
+              <button type="button" class="btn btn--ghost btn--sm" id="toggle">${c.status === 'open' ? 'Đóng hội thoại' : 'Mở lại'}</button>` : ''}
+        </div>
+        <div class="zl-thread" id="thread" tabindex="0" aria-label="Tin nhắn">${D.messages.length ? D.messages.map(msgHtml).join('') : '<div class="zl-empty">Chưa có tin nhắn.</div>'}</div>
+        ${canReply && c.readonly ? `<div class="zl-strip zl-strip--info" style="margin:8px">🔒 ${E(noSend)}</div>` : ''}
+        ${canReply && !c.readonly ? `<form class="zl-compose" id="compose">
+            ${(D.quick_replies || []).length ? `<div class="zl-qr">${D.quick_replies.map((t, i) => `<button type="button" data-qr="${i}" title="${E(t)}">${E(t.length > 42 ? t.slice(0, 40) + '…' : t)}</button>`).join('')}</div>` : ''}
+            <label class="sr-only" for="txt">Nội dung trả lời</label>
+            <textarea id="txt" class="field__textarea" maxlength="${ML}" placeholder="${E(noSend || 'Nhập trả lời… (Ctrl+Enter để gửi)')}" ${noSend ? 'disabled' : ''}></textarea>
+            <div class="zl-compose__row"><span class="cell-muted" id="cnt">0/${ML}</span><button type="submit" class="btn btn--primary" id="sendBtn" ${noSend ? 'disabled' : ''}>Gửi</button></div>
+        </form>` : ''}`;
+    const t = $('thread'); if (atEnd) t.scrollTop = t.scrollHeight;
+    if ($('txt')) { $('txt').value = draft; $('cnt').textContent = draft.length + '/' + ML; }
+    renderSide();
+}
+function renderSide() {
+    const c = D.conversation, T = D.tenant, P = D.pending_link;
+    let h = '';
+    if (P && canEdit) h += `<div class="zl-strip zl-strip--warn">Khách đã chia sẻ số điện thoại trùng hồ sơ <b>${E(P.tenant_name)}</b>. Kiểm tra đúng người rồi xác nhận.<div style="margin-top:8px"><button type="button" class="btn btn--primary btn--sm" id="approve" data-id="${E(P.id)}">Xác nhận liên kết</button></div></div>`;
+    if (T) {
+        h += `<h4>Khách thuê</h4><dl><dt>Tên</dt><dd><a href="tenant-form.html?id=${encodeURIComponent(T.id)}">${E(T.name)}</a></dd><dt>SĐT</dt><dd>${E(T.phone || '—')}</dd>
+              <dt>Liên kết</dt><dd>${T.link ? ZL.pill(ZL.LINK, T.link.status) + ' <small class="cell-muted">' + E(ZL.METHOD[T.link.method] || '') + '</small>' + (T.link.notify === false ? ' <span class="pill pill--grey">Đã tắt thông báo</span>' : '') : '—'}</dd></dl>`;
+        if ((T.rooms || []).length) h += `<h4>Phòng đang thuê</h4><ul>${T.rooms.map(r => `<li>${E(r.building)} · <b>${E(r.room)}</b>${r.end_date ? ` <small class="cell-muted">đến ${E(AG.fmt.date(r.end_date))}</small>` : ''}</li>`).join('')}</ul>`;
+        if (T.debt) h += `<h4>Công nợ</h4>${T.debt.total > 0 ? `<p><b>${E(AG.fmt.vnd(T.debt.total))}</b></p><ul>${T.debt.items.map(i => `<li><a href="invoice-view.html?id=${encodeURIComponent(i.id)}">${E(i.code || 'Hoá đơn')}</a> · kỳ ${E(i.period)} · còn ${E(AG.fmt.vnd(i.remain))}</li>`).join('')}</ul>` : '<p class="cell-muted">Không còn nợ.</p>'}`;
+        if ((T.issues || []).length) h += `<h4>Sự cố đang xử lý</h4><ul>${T.issues.map(i => `<li>${E(i.code || '')} ${E(i.title)}</li>`).join('')}</ul>`;
+    } else {
+        h += `<h4>Khách thuê</h4><p class="cell-muted">Hội thoại chưa ghép với hồ sơ khách. Cách an toàn nhất: gửi khách <a href="zalo-links.html">mã liên kết</a> để khách tự nhắn.</p>`;
+        if (canReply) h += `<div style="margin-top:8px;display:grid;gap:6px"><label class="field__label" for="ts">Hoặc tìm và ghép tay</label><input id="ts" class="field__input" placeholder="Tên hoặc 3 số cuối SĐT"/><div id="tsRes"></div></div>`;
+    }
+    h += `<h4>Nhãn</h4>${canEdit ? `<input id="labels" class="field__input" value="${E((c.labels || []).join(', '))}" placeholder="vd: sửa chữa, hỏi giá" aria-label="Nhãn, cách nhau bằng dấu phẩy"/>` : `<div class="zl-labels">${(c.labels || []).map(l => `<span class="pill pill--grey">${E(l)}</span>`).join('') || '—'}</div>`}`;
+    if (c.shared_info) h += `<h4>Khách đã chia sẻ</h4><dl>${Object.entries(c.shared_info).filter(([k]) => ['name', 'phone', 'address', 'city'].includes(k)).map(([k, v]) => `<dt>${E({ name: 'Tên', phone: 'SĐT', address: 'Địa chỉ', city: 'Tỉnh' }[k])}</dt><dd>${E(v)}</dd>`).join('')}</dl>`;
+    $('side').innerHTML = h;
+}
+
+async function openConv(id, quiet) {
+    if (!quiet) { cur = id; $('inbox').classList.add('is-thread'); }
+    try {
+        D = await ZL.call('conversation', { id });
+        if (String(cur) !== String(id)) return;
+        stamp = D.messages.length ? D.messages[D.messages.length - 1].id + ':' + D.messages.map(m => m.status + (m.seen_at ? 's' : '')).join('') : '';
+        renderThread();
+        if (D.conversation.unread) { await ZL.call('mark_read', { id }); const c = convs.find(x => String(x.id) === String(id)); if (c) { c.unread = 0; $('list').innerHTML = convs.map(convRow).join(''); } }
+    } catch (e) { AG.toast(ZL.msg(e), 'error'); }
+}
+
+// ---------- Sự kiện ----------
+$('list').addEventListener('click', (e) => { const b = e.target.closest('.zl-conv'); if (b) { openConv(b.dataset.id); document.querySelectorAll('.zl-conv').forEach(x => x.classList.toggle('is-on', x === b)); } });
+document.querySelectorAll('.zl-filter .tab').forEach(b => b.addEventListener('click', () => {
+    filter = b.dataset.f;
+    document.querySelectorAll('.zl-filter .tab').forEach(x => { x.classList.toggle('is-on', x === b); x.setAttribute('aria-selected', x === b); });
+    loadList().catch(e => AG.toast(ZL.msg(e), 'error'));
+}));
+let qt; $('q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => loadList().catch(() => {}), 300); });
+$('chf').addEventListener('change', () => loadList().catch(e => AG.toast(ZL.msg(e), 'error')));
+
+$('threadCard').addEventListener('click', async (e) => {
+    if (e.target.id === 'back') { $('inbox').classList.remove('is-thread'); return; }
+    if (e.target.dataset.qr !== undefined) { const t = $('txt'); if (t && !t.disabled) { t.value = D.quick_replies[+e.target.dataset.qr]; t.dispatchEvent(new Event('input')); t.focus(); } return; }
+    if (e.target.id === 'toggle') {
+        try { await ZL.call('conv_update', { id: cur, status: D.conversation.status === 'open' ? 'closed' : 'open' }); await openConv(cur, true); await loadList(); } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+    }
+});
+$('threadCard').addEventListener('change', async (e) => {
+    if (e.target.id !== 'asg') return;
+    try { await ZL.call('conv_update', { id: cur, assignee_id: e.target.value }); AG.toast('Đã phân công', 'success'); loadList().catch(() => {}); } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+$('threadCard').addEventListener('input', (e) => { if (e.target.id === 'txt') $('cnt').textContent = e.target.value.length + '/' + maxLen(D?.conversation); });
+$('threadCard').addEventListener('keydown', (e) => { if (e.target.id === 'txt' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('compose').requestSubmit(); } });
+$('threadCard').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = $('txt').value.trim(); if (!text || busy) return;
+    busy = true; $('sendBtn').disabled = true;
+    try { await ZL.call('reply', { id: cur, text }); $('txt').value = ''; await openConv(cur, true); loadList().catch(() => {}); }
+    catch (er) { AG.toast(ZL.msg(er), 'error'); }
+    finally { busy = false; if ($('sendBtn')) $('sendBtn').disabled = false; }
+});
+
+$('side').addEventListener('click', async (e) => {
+    if (e.target.id === 'approve') {
+        try { await ZL.call('link_approve', { id: e.target.dataset.id }); AG.toast('Đã liên kết khách với ' + ZL.chName(D.conversation.channel), 'success'); openConv(cur, true); loadList().catch(() => {}); } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+    }
+    const pick = e.target.closest('[data-tenant]');
+    if (pick) {
+        if (!await AG.ask({ title: 'Ghép hội thoại với khách thuê?', items: [pick.dataset.name], text: `Thông báo hoá đơn, nhắc nợ của khách này sẽ gửi tới tài khoản ${ZL.chName(D.conversation.channel)} đang nhắn (khi kênh này đang dùng). Chỉ ghép khi chắc chắn đúng người. Liên kết ${ZL.chName(D.conversation.channel)} cũ của khách (nếu có) sẽ bị gỡ.`, note: 'Có thể gỡ lại ở trang Liên kết khách.', ok: 'Ghép' })) return;
+        try { await ZL.call('conv_link', { id: cur, tenant_id: pick.dataset.tenant }); AG.toast('Đã ghép với khách thuê', 'success'); openConv(cur, true); loadList().catch(() => {}); } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+    }
+});
+let st; $('side').addEventListener('input', (e) => {
+    if (e.target.id !== 'ts') return;
+    clearTimeout(st); st = setTimeout(async () => {
+        try {
+            const r = await ZL.call('tenant_search', { q: e.target.value });
+            $('tsRes').innerHTML = r.length ? `<ul>${r.map(t => `<li><button type="button" class="btn btn--ghost btn--sm" data-tenant="${E(t.id)}" data-name="${E(t.name)}">${E(t.name)}</button> <small class="cell-muted">${E(t.phone || '')} ${E(t.rooms || '')}</small></li>`).join('')}</ul>` : '<small class="cell-muted">Không tìm thấy.</small>';
+        } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+    }, 300);
+});
+$('side').addEventListener('change', async (e) => {
+    if (e.target.id !== 'labels') return;
+    try { await ZL.call('conv_update', { id: cur, labels: e.target.value.split(',').map(s => s.trim()).filter(Boolean) }); AG.toast('Đã lưu nhãn', 'success'); loadList().catch(() => {}); } catch (er) { AG.toast(ZL.msg(er), 'error'); }
+});
+
+// ---------- Khởi động + cập nhật mỗi 5 giây ----------
+async function tick() {
+    if (document.hidden) return;
+    try {
+        const ov = await ZL.call('overview'); $('strip').innerHTML = ZL.strip(ov);
+        await loadList();
+        if (cur && !($('txt') && document.activeElement === $('txt') && $('txt').value)) {
+            const c = convs.find(x => String(x.id) === String(cur));
+            const queued = D?.messages.some(m => m.status === 'queued') || D?.messages.some(m => m.direction === 'out' && !m.seen_at);
+            if (c && (c.unread || queued || ZL.time(c.last_msg_at) !== ZL.time(D?.conversation.last_msg_at))) {
+                const before = stamp; D = await ZL.call('conversation', { id: cur });
+                const now = D.messages.length ? D.messages[D.messages.length - 1].id + ':' + D.messages.map(m => m.status + (m.seen_at ? 's' : '')).join('') : '';
+                if (now !== before) { stamp = now; renderThread(); }
+                if (D.conversation.unread) await ZL.call('mark_read', { id: cur });
+            }
+        }
+    } catch (e) { /* lỗi mạng tạm thời: thử lại lần sau */ }
+}
+if (!ZL.ok()) ZL.offline($('main'));
+else {
+    tick().then(() => { const id = new URLSearchParams(location.search).get('id'); if (id) openConv(id); });
+    setInterval(tick, 5000);
+}
+</script>
+</body></html>

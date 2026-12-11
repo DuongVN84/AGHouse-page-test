@@ -1,0 +1,105 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Khách thuê theo toà nhà — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="tenants" data-sub="buildings">
+<div class="page-head">
+    <div><h1>Khách thuê theo toà nhà</h1><div class="sub" id="sub">Đang tải…</div></div>
+    <div class="page-head__actions no-print">
+        <a href="tenants.html" class="btn btn--ghost">Danh sách khách</a>
+        <button type="button" class="btn btn--ghost" id="printBtn">🖨 In</button>
+        <button type="button" class="btn btn--primary" id="xlsxBtn">⬇ Tải Excel</button>
+    </div>
+</div>
+<div class="bld-grid no-print" id="cards"></div>
+<div class="table-wrap" id="listBox" style="display:none">
+    <div class="table-toolbar">
+        <div><b id="bName"></b><div class="cell-muted" id="bSub"></div></div>
+        <label class="check-line no-print" style="margin:0 0 0 auto"><input type="checkbox" id="vacant" checked/> Hiện phòng trống</label>
+        <div class="search-mini no-print" style="margin-left:0"><input type="search" id="q" aria-label="Tìm khách trong danh sách" placeholder="Phòng, tên hoặc số điện thoại"/></div>
+    </div>
+    <table class="data">
+        <thead><tr><th>Phòng</th><th>Khách thuê</th><th>Số điện thoại</th><th>Ngày vào</th><th>Hết hạn</th><th>Giá thuê</th><th>Phương tiện</th><th>Tạm trú</th></tr></thead>
+        <tbody id="tbody"></tbody>
+    </table>
+</div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/xlsx.js?v=202612111121"></script>
+<script src="../assets/tenant-card.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const fold = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+const STATUS = { vacant: 'Trống', reserved: 'Đã cọc', maintenance: 'Bảo trì', occupied: 'Đã thuê, chưa có hồ sơ khách' };
+let list = [], cur = AG.qs('building') || 'all';
+if (!MockDB.can('tenants', 'export')) $('xlsxBtn').remove();
+
+const shown = () => cur === 'all' ? list : list.filter(b => String(b.id) === cur);
+function cards() {
+    const sum = (k) => list.reduce((n, b) => n + b[k], 0);
+    const card = (id, name, sub, occ, total, n) => `<button type="button" class="bld-card ${id === cur ? 'is-on' : ''}" aria-pressed="${id === cur}" data-b="${AG.esc(id)}">
+        <b>${AG.esc(name)}</b><span class="bld-card__sub">${AG.esc(sub)}</span>
+        <span class="bld-card__num">${n} <small>khách</small></span><span class="bld-card__bar"><i style="width:${total ? occ / total * 100 : 0}%"></i></span><span class="bld-card__sub">${occ}/${total} phòng có khách</span></button>`;
+    $('cards').innerHTML = card('all', 'Tất cả toà nhà', `${list.length} toà`, sum('occupied'), sum('room_count'), sum('tenant_count'))
+        + list.map(b => card(String(b.id), b.name, b.address || b.code || '', b.occupied, b.room_count, b.tenant_count)).join('');
+}
+function render() {
+    const s = fold($('q').value), bs = shown(), one = cur !== 'all' && bs[0];
+    $('bName').textContent = one ? one.name : 'Tất cả toà nhà';
+    $('bSub').textContent = one ? [one.address, `${one.tenant_count} khách đứng tên`, `${one.people} người ở theo hợp đồng`].filter(Boolean).join(' · ') : '';
+    const line = (r, t, i, n) => {
+        const c = t.active_contract, tt = TenantCard.TT[t.tamtru] || TenantCard.TT.pending;
+        return `<tr>${i ? '' : `<td class="cell-strong" rowspan="${n}">${AG.esc(r.code)}${r.parts ? `<div class="cell-muted" style="font-weight:400">Thuê gộp ${r.parts.length} phòng</div>` : ''}</td>`}
+            <td><button type="button" class="link-btn" data-t="${AG.esc(t.id)}">${AG.esc(t.name)}</button></td>
+            <td>${t.phone ? `<a href="tel:${AG.esc(t.phone)}">${AG.esc(t.phone)}</a>` : '—'}</td>
+            <td>${AG.fmt.date(c.start_date)}</td><td>${AG.fmt.date(c.end_date)}</td><td>${AG.fmt.vnd(c.rent)}</td>
+            <td>${t.vehicles.map(v => AG.esc(TenantCard.vehicle(v))).join('<br>') || '—'}</td><td><span class="pill ${tt[1]}">${tt[0]}</span></td></tr>`;
+    };
+    const html = bs.map(b => {
+        const rows = b.rooms.map(r => {
+            const ts = r.tenants.filter(t => !s || fold([r.code, t.name, t.phone].join(' ')).includes(s));
+            if (ts.length) return ts.map((t, i) => line(r, t, i, ts.length)).join('');
+            return r.tenants.length || !$('vacant').checked || (s && !fold(r.code).includes(s)) ? '' : `<tr class="row-vacant"><td class="cell-strong">${AG.esc(r.code)}</td><td colspan="7">${STATUS[r.status] || 'Trống'}</td></tr>`;
+        }).join('');
+        return rows && !one ? `<tr class="row-group"><td colspan="8">${AG.esc(b.name)} <span>${b.tenant_count} khách · ${b.occupied}/${b.room_count} phòng</span></td></tr>` + rows : rows;
+    }).join('');
+    $('tbody').innerHTML = html || `<tr><td colspan="8"><div class="empty-state"><div class="empty-state__title">${s ? 'Không tìm thấy khách phù hợp' : 'Chưa có khách thuê'}</div></div></td></tr>`;
+}
+async function load() {
+    try {
+        list = (await AG.api('/tenants/by-building')).data;
+        if (cur !== 'all' && !list.some(b => String(b.id) === cur)) cur = 'all';
+        $('sub').textContent = 'Chọn toà nhà để xem khách của từng phòng.'; $('listBox').style.display = ''; cards(); render();
+    } catch (err) { $('sub').textContent = err.error?.message || 'Lỗi tải danh sách'; }
+}
+$('cards').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-b]'); if (!b) return;
+    cur = b.dataset.b; history.replaceState(null, '', cur === 'all' ? location.pathname : '?building=' + encodeURIComponent(cur)); cards(); render();
+});
+$('tbody').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) TenantCard.open(b.dataset.t, load); });
+$('q').addEventListener('input', render); $('vacant').addEventListener('change', render);
+$('printBtn').onclick = () => window.print();
+
+/* ---------- Excel: mỗi toà một sheet, không có số căn cước ---------- */
+const COLS = [['STT', 6], ['Phòng', 10], ['Khách thuê', 28], ['Số điện thoại', 15], ['Ngày vào', 12, 'date'], ['Hết hạn', 12, 'date'], ['Giá thuê', 14, 'num'], ['Tiền cọc', 14, 'num'], ['Số người', 10, 'num'], ['Phương tiện', 30], ['Tạm trú', 16]];
+function xlsx(bs) {
+    return Xlsx.build(bs.map(b => {
+        let n = 0;
+        return { name: b.name || b.code, lines: [b.name, b.address || ''], cols: COLS, rows: b.rooms.flatMap(r => !r.tenants.length ? [[++n, r.code, STATUS[r.status] || 'Trống']]
+            : r.tenants.map(t => { const c = t.active_contract; return [++n, r.code, t.name, t.phone, c.start_date, c.end_date, Number(c.rent) || 0, Number(c.deposit) || 0, Number(c.num_tenants) || 1, t.vehicles.map(TenantCard.vehicle).join(', '), (TenantCard.TT[t.tamtru] || TenantCard.TT.pending)[0]]; })) };
+    }));
+}
+if ($('xlsxBtn')) $('xlsxBtn').onclick = () => {
+    const bs = shown(); if (!bs.length) return AG.toast('Chưa có toà nhà nào', 'error');
+    const name = cur === 'all' ? 'tat-ca-toa-nha' : fold(bs[0].name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    ContractDoc.download(xlsx(bs), `khach-thue-${name}.xlsx`); AG.toast('Đã tải file Excel', 'success');
+};
+load();
+</script>
+</body></html>

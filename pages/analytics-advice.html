@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Khuyến nghị — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="analytics" data-sub="advice">
+<div class="page-head">
+    <div><h1>Khuyến nghị</h1><div class="sub">Hệ thống chỉ đề xuất. Giá thuê, hợp đồng và tiền chỉ thay đổi khi người có quyền tự làm.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost" href="analytics.html">Hiệu quả kinh doanh</a></div>
+</div>
+<div id="filter"></div>
+<div id="tabs"></div>
+<div id="main"><div class="bi-none">Đang tải…</div></div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/analytics.js?v=202612111121"></script>
+<script src="../assets/market-data.js?v=202612111121"></script>
+<script src="../assets/analytics-advisor.js?v=202612111121"></script>
+<script src="../assets/analytics-ui.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const { $, esc, table, none, fmt } = BU, U = BI.u, TABS = { ask: 'Hỏi đáp', list: 'Khuyến nghị', plan: 'Kế hoạch hành động' }, PR = { high: ['pill--red', 'Ưu tiên cao'], medium: ['pill--amber', 'Ưu tiên vừa'], low: ['pill--grey', 'Ưu tiên thấp'] }, ST = { proposed: ['pill--grey', 'Chờ duyệt'], approved: ['pill--blue', 'Đã duyệt'], doing: ['pill--amber', 'Đang làm'], done: ['pill--green', 'Đã xong'], cancelled: ['pill--grey', 'Đã huỷ'] };
+let tab = TABS[AG.qs('tab')] ? AG.qs('tab') : 'ask', asked = ''; const canEdit = MockDB.can('analytics', 'edit'), canDel = MockDB.can('analytics', 'delete'), canAdd = MockDB.can('analytics', 'create');
+const pl = ([c, t]) => `<span class="pill ${c}">${t}</span>`, kname = (c) => BI.KPI.get(c)?.vi || c || '', kval = (c, v) => v === null || v === undefined || v === '' ? '–' : fmt(Number(v), BI.KPI.get(c)?.unit || '');
+const FIELDS = [{ k: 'title', label: 'Việc cần làm', type: 'text', req: 1, wide: 1 }, { k: 'problem', label: 'Vấn đề', type: 'area' }, { k: 'solution', label: 'Cách làm', type: 'area', req: 1 }, { k: 'cause', label: 'Nguyên nhân', type: 'area' }, { k: 'cause_status', label: 'Nguyên nhân này', type: 'select', opts: [['hypothesis', 'Mới là giả thuyết'], ['confirmed', 'Đã xác nhận']] }, { k: 'priority', label: 'Mức ưu tiên', type: 'select', opts: Object.entries(PR).map(([k, v]) => [k, v[1]]) }, { k: 'owner', label: 'Người phụ trách', type: 'text', req: 1 }, { k: 'due', label: 'Hạn hoàn thành', type: 'date', req: 1 }, { k: 'cost', label: 'Chi phí thực hiện (₫)', type: 'money', hint: 'Cần để tính thời gian hoàn vốn' }, { k: 'revenue_up', label: 'Doanh thu tăng mỗi năm (₫)', type: 'money' }, { k: 'saving', label: 'Tiết kiệm mỗi năm (₫)', type: 'money' }, { k: 'risk', label: 'Rủi ro', type: 'text' }, { k: 'kpi', label: 'Chỉ số đánh giá', type: 'select', opts: [['', 'Không chọn'], ...BI.K.map(k => [k.code, k.vi])] }, { k: 'kpi_target', label: 'Mục tiêu của chỉ số', type: 'num' }];
+const R1 = { ...FIELDS[0], k: 'result', label: 'Kết quả thực tế', type: 'area', req: 0 };
+const openAct = (r, init, b) => BU.form({ title: r ? 'Sửa kế hoạch' : 'Đưa vào kế hoạch hành động', fields: r ? [...FIELDS, R1] : FIELDS, value: r?.data || init, note: r ? '' : 'Kế hoạch mới ở trạng thái Chờ duyệt.', save: async (v) => { await BU.put('action', b || null, { ...init, ...r?.data, ...v, profit_up: U.num(v.revenue_up) + U.num(v.saving) }, r?.id); AG.toast('Đã lưu kế hoạch', 'success'); if (!r) { tab = 'plan'; history.replaceState(null, '', '?tab=plan'); } await BU.refresh(); } });
+const pay = (c, p) => c > 0 && p > 0 ? `${BU.n1(c / p * 12)} tháng` : '';
+
+const VIEW = {
+    ask(P, S) {
+        $('main').innerHTML = `<div class="card" style="padding:18px"><form class="ask-row" id="f"><input class="field__input" id="q" aria-label="Câu hỏi" autocomplete="off" maxlength="300" placeholder="Ví dụ: Vì sao doanh thu tháng này giảm?" value="${esc(asked && !BI.QUESTIONS.some(x => x.id === asked) ? asked : '')}"/><button class="btn btn--primary">Hỏi</button></form><div class="ask-chips">${BI.QUESTIONS.map(x => `<button type="button" data-q="${x.id}">${esc(x.text)}</button>`).join('')}</div><p class="bi-note">Trợ lý nhận câu hỏi theo từ khoá và trả lời bằng số liệu tính trên website. Chưa kết nối mô hình AI, nên câu hỏi ngoài các chủ đề trên chưa trả lời được.</p></div><div id="a" aria-live="polite"></div>`;
+        const show = (t) => {
+            asked = t; if (!t) return; const a = BI.ask(P, S, t); if (a.unknown) { $('a').innerHTML = `<div class="card ans">${none('Chưa trả lời được câu này', 'Hãy chọn một câu gợi ý phía trên, hoặc hỏi về doanh thu, giá thuê, phòng trống, công nợ, hoà vốn, lãi suất, marketing.')}</div>`; return; }
+            const src = a.sources.map(([n, h]) => `<li><a class="bi-link" href="${esc(h)}" ${/^http/.test(h) ? 'target="_blank" rel="noopener noreferrer"' : ''}>${esc(n)}</a></li>`).join('');
+            $('a').innerHTML = `<div class="card ans"><span class="cell-muted">${esc(a.question)} · ${esc(a.scope)}</span><p class="ans__main">${esc(a.conclusion)}</p><dl>${a.data.length ? `<div><dt>Số liệu</dt><dd><table class="now">${a.data.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></dd></div>` : ''}${a.recommend ? `<div><dt>Nên làm</dt><dd>${esc(a.recommend)}</dd></div>` : ''}${a.effect ? `<div><dt>Hiệu quả dự kiến</dt><dd>${esc(a.effect)}</dd></div>` : ''}<div><dt>Độ tin cậy</dt><dd>${esc(a.confidence)}</dd></div>${a.method ? `<div><dt>Cách tính</dt><dd>${esc(a.method)}</dd></div>` : ''}<div><dt>Nguồn</dt><dd><ul>${src}</ul></dd></div>${a.limits.length ? `<div><dt>Giả định và giới hạn</dt><dd><ul>${a.limits.map(l => `<li>${esc(l)}</li>`).join('')}</ul></dd></div>` : ''}</dl></div>`;
+        };
+        $('f').onsubmit = (e) => { e.preventDefault(); show($('q').value.trim()); }; $('main').onclick = (e) => { const b = e.target.closest('[data-q]'); if (b) { $('q').value = ''; show(b.dataset.q); $('a').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }; show(asked);
+    },
+    list(P, S, x) {
+        const l = BI.recommend(P, S.bids, x.end), on = P.rec('action').filter(r => !['done', 'cancelled'].includes(r.data.status)).map(r => r.data.code + '|' + (r.building_id || '')), b1 = (r) => r.b || (S.bids.length === 1 ? S.bids[0] : '');
+        $('main').innerHTML = l.map((r, i) => `<div class="card rec"><div class="fin-head"><h3>${esc(r.title)}</h3><div class="btn-row">${pl(PR[r.priority])}<span class="pill pill--grey">Tin cậy: ${esc(r.confidence.toLowerCase())}</span></div></div><p>${esc(r.problem)}.</p><p><b>Số liệu:</b> ${esc(r.evidence)}.</p><p><b>${r.cause_status === 'confirmed' ? 'Nguyên nhân' : 'Giả thuyết nguyên nhân'}:</b> ${esc(r.cause)}.</p><p><b>Cách làm:</b> ${esc(r.solution)}.</p>
+            <div class="rec__facts">${r.revenue_up ? `<div><span>Doanh thu tăng, tối đa</span><b>${esc(U.tr(r.revenue_up))} một năm</b></div>` : ''}${r.saving ? `<div><span>Tiết kiệm, tối đa</span><b>${esc(U.tr(r.saving))} một năm</b></div>` : ''}${r.protect ? `<div><span>Doanh thu cần giữ</span><b>${esc(U.tr(r.protect))} một năm</b></div>` : ''}${r.cash ? `<div><span>Tiền cần thu</span><b>${esc(U.tr(r.cash))}</b></div>` : ''}<div><span>Chi phí thực hiện, hoàn vốn</span>Chưa có, nhập khi lập kế hoạch</div><div><span>Phụ trách</span>${esc(r.owner)}</div><div><span>Hạn gợi ý</span>${U.dm(r.due)}</div><div><span>Đo bằng</span>${esc(kname(r.kpi))}${r.kpi_base !== null ? `, hiện ${esc(kval(r.kpi, r.kpi_base))}` : ''}</div></div>
+            <p class="bi-note">${esc(r.how)}. Rủi ro: ${esc(r.risk.toLowerCase())}.</p>${on.includes(r.code + '|' + b1(r)) ? '<span class="pill pill--green">✓ Đã có trong kế hoạch</span>' : canAdd ? `<button type="button" class="btn btn--ghost btn--sm" data-i="${i}" style="margin-top:10px">Đưa vào kế hoạch</button>` : ''}</div>`).join('') || `<div class="card">${none('Chưa có khuyến nghị', 'Không chỉ số nào vượt ngưỡng trong phạm vi đang xem.')}</div>`;
+        $('main').onclick = (e) => { const i = e.target.closest('[data-i]')?.dataset.i; if (i === undefined) return; const r = l[i], s = (v) => String(v).slice(0, 1900); openAct(null, { title: r.title, code: r.code, problem: s(r.problem), evidence: s(r.evidence), cause: s(r.cause), cause_status: r.cause_status, solution: s(r.solution), cost: null, revenue_up: Math.round(r.revenue_up) || null, saving: Math.round(r.saving) || null, priority: r.priority, risk: r.risk, owner: r.owner, due: r.due, kpi: r.kpi, kpi_base: r.kpi_base, kpi_target: BI.target(P, r.kpi, b1(r))?.[0] ?? null }, b1(r)); };
+    },
+    plan(P, S, x) {
+        const t = P.D.today, l = P.rec('action').filter(r => !r.building_id || S.bids.includes(r.building_id)).sort((a, b) => ['doing', 'approved', 'proposed', 'done', 'cancelled'].indexOf(a.data.status) - ['doing', 'approved', 'proposed', 'done', 'cancelled'].indexOf(b.data.status) || a.data.due.localeCompare(b.data.due)), nx = { proposed: [['approved', 'Duyệt'], ['cancelled', 'Từ chối']], approved: [['doing', 'Bắt đầu']], doing: [['done', 'Đã xong']] };
+        const cur = (r) => { if (!r.data.kpi || !BI.KPI.has(r.data.kpi)) return '–'; const b = r.building_id ? [r.building_id] : P.ids, k = BI.kpi(BI.ctx(P, b, S.per), r.data.kpi); return `${esc(k.vi)}<br><span class="cell-muted">ban đầu ${esc(kval(r.data.kpi, r.data.kpi_base))}, nay ${esc(kval(r.data.kpi, k.v))}, mục tiêu ${esc(kval(r.data.kpi, r.data.kpi_target))}</span>`; };
+        $('main').innerHTML = (canAdd ? '<p style="margin-bottom:12px"><button type="button" class="btn btn--primary" data-new>+ Thêm việc</button></p>' : '') + table(['Việc', 'Phụ trách', 'Hạn', 'Hiệu quả dự kiến', 'Chỉ số đánh giá', 'Trạng thái', ''], l.map(r => { const a = r.data, open = !['done', 'cancelled'].includes(a.status); return [`<b>${esc(a.title)}</b><br><span class="cell-muted">${esc(r.building_id ? P.name(r.building_id) : 'Toàn doanh nghiệp')}${a.result ? '. Kết quả: ' + esc(a.result) : ''}</span>`, esc(a.owner), `${U.dm(a.due)}${open && a.due < t ? '<br><span class="pill pill--red">Quá hạn</span>' : ''}`, a.profit_up ? `${esc(U.tr(a.profit_up))} một năm${a.cost ? `<br><span class="cell-muted">chi ${esc(U.tr(a.cost))}${pay(a.cost, a.profit_up) ? ', hoàn vốn ' + pay(a.cost, a.profit_up) : ''}</span>` : ''}` : '–', cur(r), `${pl(ST[a.status])}${a.approved_by ? `<br><span class="cell-muted">${esc(a.approved_by)} duyệt ${AG.fmt.date(a.approved_at)}</span>` : ''}`, `<div class="btn-row" style="flex-wrap:wrap">${canEdit ? (nx[a.status] || []).map(([s, n]) => `<button type="button" class="btn btn--ghost btn--sm" data-id="${esc(r.id)}" data-s="${s}">${n}</button>`).join('') + `<button type="button" class="btn btn--ghost btn--sm" data-edit="${esc(r.id)}">Sửa</button>` : ''}${canDel ? `<button type="button" class="btn btn--ghost btn--sm" data-del="${esc(r.id)}">Xoá</button>` : ''}</div>`]; }), 'wrap') + '<p class="bi-note">Duyệt một việc chỉ đổi trạng thái của kế hoạch. Website không tự đổi giá thuê hay hợp đồng.</p>';
+        $('main').onclick = async (e) => {
+            const b = e.target.closest('button'); if (!b) return; if ('new' in b.dataset) return openAct(null, { priority: 'medium', due: '', owner: '' }, S.bids.length === 1 ? S.bids[0] : ''); const r = l.find(y => String(y.id) === (b.dataset.id || b.dataset.edit || b.dataset.del)); if (!r) return;
+            if (b.dataset.edit) return openAct(r); if (b.dataset.del) return BU.del(r.id, `việc "${r.data.title}"`); b.disabled = true; try { await BU.put('action', null, { ...r.data, status: b.dataset.s }, r.id); AG.toast('Đã cập nhật', 'success'); await BU.refresh(); } catch (z) { BU.err(z); b.disabled = false; }
+        };
+    },
+};
+function render(P, S) { BU.tabs($('tabs'), TABS, tab, (t) => { tab = t; history.replaceState(null, '', '?tab=' + t); render(BU.P, BU.state()); }); $('main').onclick = null; if (!S.bids.length) { $('main').innerHTML = none('Không có toà nào khớp bộ lọc'); return; } VIEW[tab](P, S, BI.ctx(P, S.bids, S.per)); }
+BU.start({ render });
+</script>
+</body></html>

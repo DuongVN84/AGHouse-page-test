@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dự báo và đầu tư — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="analytics" data-sub="plan">
+<div class="page-head">
+    <div><h1>Dự báo và đầu tư</h1><div class="sub">Dự báo từ số liệu đã có và thử các phương án trước khi quyết định.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost" href="analytics.html">Hiệu quả kinh doanh</a></div>
+</div>
+<div id="filter"></div>
+<div id="tabs"></div>
+<div id="main"><div class="bi-none">Đang tải…</div></div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/analytics.js?v=202612111121"></script>
+<script src="../assets/market-data.js?v=202612111121"></script>
+<script src="../assets/analytics-ui.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const { $, esc, box, table, none, fmt, C } = BU, U = BI.u, TABS = { forecast: 'Dự báo', invest: 'Kịch bản và đầu tư' }, MONEY = ['rent', 'extra', 'lease', 'variable', 'labor', 'fixed', 'marketing', 'capex', 'terminal'];
+let tab = TABS[AG.qs('tab')] ? AG.qs('tab') : 'forecast', ser = 'revenue', H = 12, prm = null, base = '', name = '', sid = null;
+// Mức lệch của hai kịch bản so với kịch bản cơ sở: giả định khởi tạo, người dùng sửa được
+const DELTA0 = { low: { rent: -5, occ: -8, cost: 5, rate: 2 }, high: { rent: 3, occ: 2, cost: -2, rate: 0 } }; let dl = JSON.parse(JSON.stringify(DELTA0));
+const SC = { low: ['Thận trọng', C.second], base: ['Cơ sở', C.main], high: ['Tích cực', C.up] }, short = (k) => `${+k.slice(5)}/${k.slice(2, 4)}`;
+
+function forecast(P, S) {
+    const r = BI.predict(P, S.bids, ser, H), f = (v) => fmt(v, r.unit), ax = (v) => r.unit === '₫' ? Fin.short(v) : fmt(v, r.unit), opts = (o, s) => o.map(([v, t]) => `<option value="${v}" ${String(v) === String(s) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    const head = `<div class="card rp-filter"><label class="field"><span class="field__label">Chỉ số</span><select class="field__select" id="ser">${opts(Object.entries(BI.SERIES).map(([k, x]) => [k, x[0]]), ser)}</select></label><label class="field"><span class="field__label">Dự báo cho</span><select class="field__select" id="hor">${opts([3, 6, 12, 36].map(n => [n, n + ' tháng']), H)}</select></label></div>`;
+    if (!r.ok) $('main').innerHTML = head + `<div class="card">${none('Chưa dự báo được', r.why + (['opex', 'noi', 'cash'].includes(ser) ? '. Chỉ số này cần đủ chi phí bắt buộc của từng tháng.' : ''), 'analytics-setup.html', 'Xem dữ liệu còn thiếu')}</div>`;
+    else {
+        const ks = U.range(r.history[0].key, r.out[r.out.length - 1].key), hist = new Map(r.history.map(p => [p.key, p.v])), out = new Map(r.out.map(p => [p.key, p])), last = r.history[r.history.length - 1], S2 = [{ name: 'Đã có', color: C.main, values: ks.map(k => hist.get(k) ?? null) }, { name: 'Dự báo', color: C.up, dash: 1, values: ks.map(k => k === last.key ? last.v : out.get(k)?.v ?? null), lo: ks.map(k => k === last.key ? last.v : out.get(k)?.lo ?? null), hi: ks.map(k => k === last.key ? last.v : out.get(k)?.hi ?? null) }];
+        $('main').innerHTML = head + `<div class="card" style="padding:18px;margin-bottom:14px"><div class="fin-head"><h3>${esc(r.name)}: ${esc(S.name)}</h3><div class="legend">${BU.legend(S2)}<span>Vùng mờ: khoảng 80%</span></div></div><div id="c1"></div><p class="bi-note">Độ tin cậy: <b>${esc(r.conf)}</b>. Học từ ${r.n} tháng đủ dữ liệu, tính theo mỗi căn rồi nhân số căn hiện nay.${H > r.trust ? ` Chỉ nên dùng ${r.trust} tháng đầu để ra quyết định; phần sau chỉ cho thấy mức dao động có thể có.` : ''} Chưa đủ 24 tháng nên chưa tính mùa vụ.</p></div>`
+            + `<div class="fin-grid">${box('Kiểm tra lùi các mô hình', table(['Mô hình', 'MAE', 'RMSE', 'WAPE'], r.tests.map(t => ({ cls: t.id === r.win.id ? 'row-total' : '', cells: [esc(t.name) + (t.id === r.win.id ? ' (đang dùng)' : ''), esc(f(t.mae)), esc(f(t.rmse)), esc(U.p1(t.wape))] }))) + `<p class="bi-note">Mỗi mô hình dự báo lại ${r.win.n} tháng gần nhất, chỉ dùng số liệu trước tháng đó. Mô hình phức tạp hơn chỉ được chọn khi tốt hơn ít nhất 5%.</p>`)}${box('Theo tháng', table(['Tháng', 'Dự báo', 'Thấp', 'Cao'], r.out.map(o => [U.mk(o.key), esc(f(o.v)), esc(f(o.lo)), esc(f(o.hi))])))}</div>`;
+        BU.line($('c1'), { labels: ks.map(short), series: S2, fmt: f, axis: ax, max: ser === 'occ' ? 100 : Infinity });
+    }
+    $('ser').onchange = (e) => { ser = e.target.value; render(BU.P, BU.state()); }; $('hor').onchange = (e) => { H = +e.target.value; render(BU.P, BU.state()); };
+}
+
+const scen = (k) => { if (k === 'base') return prm; const d = dl[k], c = (v) => v === null || v === undefined ? v : v * (1 + d.cost / 100); return { ...prm, rent: prm.rent === null ? null : prm.rent * (1 + d.rent / 100), occ: prm.occ === null ? null : Math.max(0, Math.min(100, prm.occ + d.occ)), lease: prm.lease, variable: c(prm.variable), labor: c(prm.labor), fixed: c(prm.fixed), marketing: c(prm.marketing), rate: prm.rate === null ? null : Math.max(0, prm.rate + d.rate) }; };
+function invest(P, S) {
+    const tag = JSON.stringify(S.bids) + S.end; if (!prm || (base !== tag && base !== 'own')) { prm = BI.fromActual(P, S.bids, S.end); base = tag; }
+    const saved = P.rec('scenario'), inp = (k) => { const [t, u, need] = BI.PARAMS[k], v = prm[k], miss = need && (v === null || v === undefined); return k === 'months' ? `<label class="field"><span class="field__label">${t}</span><select class="field__select" data-k="months">${[12, 24, 36, 60, 72, 120].map(n => `<option ${n === +v ? 'selected' : ''} value="${n}">${n} tháng</option>`).join('')}</select></label>` : `<label class="field ${miss ? 'is-need' : ''}"><span class="field__label">${esc(t)} (${esc(u)})${need ? ' <span class="req">*</span>' : ''}</span><input class="field__input" data-k="${k}" ${MONEY.includes(k) ? 'data-money inputmode="numeric"' : 'type="number" step="any"'} value="${v === null || v === undefined ? '' : MONEY.includes(k) ? Math.round(v).toLocaleString('vi-VN') : v}"/></label>`; };
+    const dlt = (s) => ['rent', 'occ', 'cost', 'rate'].map((k, i) => `<label class="field"><span class="field__label">${['Giá thuê (%)', 'Lấp đầy (điểm %)', 'Chi phí (%)', 'Lãi suất (điểm %)'][i]}</span><input class="field__input" type="number" step="any" data-d="${s}.${k}" value="${dl[s][k]}"/></label>`).join('');
+    $('main').innerHTML = `<div class="plan-grid"><div class="card"><div class="fin-head"><h3>Giả định</h3></div>
+        <div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn--ghost btn--sm" id="act">Lấy số hiện tại</button><button type="button" class="btn btn--ghost btn--sm" id="blank">Dự án mới</button></div>
+        ${saved.length ? `<label class="field" style="margin-bottom:10px"><span class="field__label">Phương án đã lưu</span><select class="field__select" id="sv"><option value="">Chọn để mở</option>${saved.map(r => `<option value="${esc(r.id)}" ${String(r.id) === String(sid) ? 'selected' : ''}>${esc(r.data.name)}</option>`).join('')}</select></label>` : ''}
+        <div class="plan-in" id="inp">${Object.keys(BI.PARAMS).map(inp).join('')}</div><p class="bi-note">Ô viền cam là số cần nhập, vì website chưa có. CPI bình quân 11 tháng 2026 là 4,44% (Cục Thống kê), có thể tham khảo cho mức tăng chi phí. Mức lấp đầy đổi theo giá là giả định.</p>
+        <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Chênh lệch của hai kịch bản</summary><p class="bi-note">Mức khởi tạo là giả định, cần sửa theo tình hình thực tế.</p><b>Thận trọng</b><div class="plan-in" style="margin:6px 0 12px">${dlt('low')}</div><b>Tích cực</b><div class="plan-in" style="margin-top:6px">${dlt('high')}</div></details>
+        <div class="btn-row" style="margin-top:14px;flex-wrap:wrap">${sid && MockDB.can('analytics', 'delete') ? '<button type="button" class="btn btn--ghost btn--sm" id="rm">Xoá</button>' : ''}<button type="button" class="btn btn--primary btn--sm" id="save" data-can="analytics:create">Lưu phương án</button></div></div><div id="out"></div></div>`;
+    result();
+    $('inp').oninput = (e) => { const k = e.target.dataset.k; if (!k) return; const v = e.target.value.trim(); prm[k] = v === '' ? null : MONEY.includes(k) ? BU.money(v) : Number(v); base = 'own'; e.target.closest('.field').classList.toggle('is-need', !!BI.PARAMS[k][2] && prm[k] === null); result(); };
+    document.querySelectorAll('[data-d]').forEach(i => { i.oninput = () => { const [s, k] = i.dataset.d.split('.'); dl[s][k] = Number(i.value) || 0; result(); }; });
+    $('act').onclick = () => { prm = null; sid = null; base = ''; dl = JSON.parse(JSON.stringify(DELTA0)); invest(P, S); }; $('blank').onclick = () => { prm = Object.fromEntries(Object.keys(BI.PARAMS).map(k => [k, { price_up: 0, elasticity: P.cfg.elasticity, rent_g: 0, months: 60, terminal: 0, debt: 0, marketing: 0, tax: P.cfg.company.tax_rate }[k] ?? null])); base = 'own'; sid = null; name = ''; invest(P, S); };
+    if ($('sv')) $('sv').onchange = (e) => { const r = saved.find(x => String(x.id) === e.target.value); if (!r) return; prm = { ...Object.fromEntries(Object.keys(BI.PARAMS).map(k => [k, r.data.params?.[k] ?? null])) }; dl = { low: { ...DELTA0.low, ...r.data.deltas?.low }, high: { ...DELTA0.high, ...r.data.deltas?.high } }; sid = r.id; name = r.data.name; base = 'own'; invest(P, S); };
+    if ($('rm')) $('rm').onclick = async () => { const id = sid; await BU.del(id, `phương án "${name}"`); if (!BU.P.rec('scenario').some(r => r.id === id)) { sid = null; render(BU.P, BU.state()); } };
+    if ($('save')) $('save').onclick = () => { const upd = sid && MockDB.can('analytics', 'edit'); BU.form({ title: 'Lưu phương án', fields: [{ k: 'name', label: 'Tên phương án', type: 'text', req: 1, wide: 1 }], value: { name }, note: upd ? 'Giữ nguyên tên để cập nhật phương án đang mở, đổi tên để lưu thành phương án mới.' : '', save: async (v) => { const id = upd && v.name === name ? sid : null, r = await BU.put('scenario', null, { name: v.name, params: prm, deltas: dl }, id); sid = r.data.id; name = v.name; base = 'own'; AG.toast('Đã lưu phương án', 'success'); await BU.refresh(); } }); };
+}
+function result() {
+    const R = Object.fromEntries(Object.keys(SC).map(k => [k, BI.simulate(scen(k))])), b = R.base;
+    if (!b.ok) { $('out').innerHTML = `<div class="card">${none('Cần nhập thêm số liệu', b.miss.map(k => BI.PARAMS[k][0]).join(', '))}</div>`; return; }
+    const v = (f, u) => Object.keys(SC).map(k => { const x = f(R[k]); return x === null || x === undefined ? '–' : esc(fmt(x, u)); }), row = (t, f, u) => [t, ...v(f, u)], sen = BI.sensitivity(prm), T = b.rows.length, step = T > 60 ? 6 : T > 24 ? 3 : 1, at = []; for (let i = 0; i <= T; i += step) at.push(i); if (at[at.length - 1] !== T) at.push(T);
+    const cum = (r) => { let s = -(prm.capex * (1 - Math.min(100, U.num(prm.debt)) / 100)); const c = [s]; r.rows.forEach(x => { s += x.cash; c.push(s); }); return at.map(i => c[i]); }, S2 = Object.entries(SC).map(([k, [n, c]]) => ({ name: n, color: c, values: cum(R[k]) }));
+    const ups = [0, 2, 3, 5, 8, 10].map(u => [u, BI.simulate({ ...prm, price_up: u }), BI.simulate({ ...prm, price_up: u, elasticity: 0 })]);
+    $('out').innerHTML = `<div class="card" style="margin-bottom:14px"><div class="fin-head"><h3>Kết quả ba kịch bản</h3></div>` + table(['', 'Thận trọng', 'Cơ sở', 'Tích cực'], [row('Doanh thu năm đầu', r => r.year.revenue, '₫'), row('NOI năm đầu', r => r.year.noi, '₫'), row('EBITDA năm đầu', r => r.year.ebitda, '₫'), row('Lợi nhuận ròng năm đầu', r => r.year.net, '₫'), row('Dòng tiền năm đầu, sau trả nợ', r => r.year.cash, '₫'), row('Tháng có dòng tiền thấp nhất', r => r.minCash, '₫'), row('Lấp đầy hoà vốn', r => r.beOcc, '%'), row('ROI bình quân năm', r => r.roi, '%'), row('ROE bình quân năm', r => r.roe, '%'), row('NPV', r => r.npv, '₫'), row('IRR dự án, một năm', r => r.irr, '%'), row('IRR vốn chủ, một năm', r => r.irrEquity, '%'), row('DSCR năm đầu', r => r.dscr, 'lần'), row('Hoàn vốn', r => r.payback, 'tháng')]) + `<p class="bi-note">Dấu – nghĩa là không tính được: không có vay, không có vốn đầu tư, hoặc chưa hoàn vốn trong ${T} tháng. Lợi nhuận ròng đã trừ khấu hao đều trong ${T} tháng. Kịch bản không đổi tiền thuê toà vì đã chốt theo hợp đồng.</p></div>
+        <div class="card" style="margin-bottom:14px"><div class="fin-head"><h3>Dòng tiền cộng dồn của vốn chủ</h3><div class="legend">${BU.legend(S2)}</div></div><div id="c1"></div><p class="bi-note">Vượt mốc 0 là đã thu lại vốn chủ. Chưa gồm giá trị thu hồi cuối kỳ.</p></div>
+        <div class="card" style="margin-bottom:14px"><div class="fin-head"><h3>Yếu tố ảnh hưởng nhiều nhất</h3><div class="legend">${BU.legend([{ name: 'Giảm 10%', color: C.second }, { name: 'Tăng 10%', color: C.up }])}</div></div><div id="h1"></div><p class="bi-note">Thay đổi của lợi nhuận ròng năm đầu khi từng yếu tố giảm hoặc tăng 10%, các yếu tố khác giữ nguyên. Cột số: dòng trên là khi giảm, dòng dưới là khi tăng. Lấp đầy tối đa 100%.</p></div>
+        <div class="card"><div class="fin-head"><h3>Thử tăng giá thuê</h3></div>${table(['Tăng giá', 'Lấp đầy còn', 'Lợi nhuận ròng năm đầu', 'Nếu không mất khách'], ups.map(([u, a, c]) => [u + '%', esc(U.p1(a.occ)), esc(U.tr(a.year.net)), esc(U.tr(c.year.net))]))}<p class="bi-note">Cột thứ hai và ba dùng giả định: giá tăng 1% thì lấp đầy đổi ${esc(String(prm.elasticity ?? 0).replace('.', ',').replace('-', '−'))}%.</p></div>`;
+    BU.line($('c1'), { labels: at.map(i => 'T' + i), series: S2, fmt: U.tr, axis: Fin.short, zero: true }); BU.tornado($('h1'), sen, U.tr);
+}
+function render(P, S) {
+    BU.tabs($('tabs'), TABS, tab, (t) => { tab = t; history.replaceState(null, '', '?tab=' + t); render(BU.P, BU.state()); });
+    if (!S.bids.length) { $('main').innerHTML = none('Không có toà nào khớp bộ lọc'); return; } (tab === 'forecast' ? forecast : invest)(P, S);
+}
+BU.start({ render, period: false });
+</script>
+</body></html>

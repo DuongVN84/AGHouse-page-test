@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Thị trường — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="analytics" data-sub="market">
+<div class="page-head">
+    <div><h1>Thị trường</h1><div class="sub">Số liệu kinh tế có nguồn và giá thuê các căn tương đồng.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost only-phone" href="analytics.html">Hiệu quả kinh doanh</a><button type="button" class="btn btn--primary" id="add" data-can="analytics:create">+ Thêm số liệu</button></div>
+</div>
+<div id="filter"></div>
+<div id="main"><div class="bi-none">Đang tải…</div></div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/analytics.js?v=202612111121"></script>
+<script src="../assets/market-data.js?v=202612111121"></script>
+<script src="../assets/analytics-ui.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const { $, esc, box, table, none, C } = BU, U = BI.u, canEdit = MockDB.can('analytics', 'edit'), canDel = MockDB.can('analytics', 'delete'), WB = 'ag_wb_live';
+const STATUS = { verified: 'Đọc tại nguồn gốc', press: 'Báo dẫn lại nguồn', unverified: 'Chưa kiểm chứng' }, VT = { actual: 'Thực tế', preliminary: 'Sơ bộ, ước tính', forecast: 'Dự báo', asking: 'Giá rao', signed: 'Giá ký' }, GRADE = { A: 'A: cơ quan nhà nước', B: 'B: tổ chức quốc tế, công ty nghiên cứu', C: 'C: báo chí, khảo sát tự làm có nguồn', D: 'D: chưa kiểm chứng, không dùng để tính' };
+const FIELDS = [{ k: 'metric', label: 'Chỉ tiêu', type: 'text', req: 1 }, { k: 'value', label: 'Giá trị', type: 'num', req: 1 }, { k: 'unit', label: 'Đơn vị', type: 'select', opts: [['₫/căn/tháng', '₫/căn/tháng'], ['₫/m²/tháng', '₫/m²/tháng'], ['%', '%'], ['%/năm', '%/năm'], ['căn', 'căn'], ['₫/kWh', '₫/kWh'], ['USD', 'USD']] }, { k: 'period', label: 'Kỳ số liệu', type: 'text', req: 1, hint: 'Ví dụ: 12/2026, Quý III/2026' }, { k: 'area', label: 'Khu vực', type: 'text', req: 1 }, { k: 'segment', label: 'Phân khúc', type: 'text', req: 1 }, { k: 'org', label: 'Tổ chức, nguồn', type: 'text', req: 1 }, { k: 'report', label: 'Tên báo cáo, tin đăng', type: 'text' }, { k: 'url', label: 'Đường dẫn nguồn', type: 'url', wide: 1, hint: 'Không có đường dẫn thì chỉ được xếp nhóm D' }, { k: 'published', label: 'Ngày công bố', type: 'date' }, { k: 'accessed', label: 'Ngày truy cập', type: 'date' },
+    { k: 'value_type', label: 'Loại số liệu', type: 'select', opts: Object.entries(VT) }, { k: 'status', label: 'Kiểm chứng', type: 'select', opts: Object.entries(STATUS) }, { k: 'grade', label: 'Độ tin cậy', type: 'select', opts: Object.entries(GRADE) }, { k: 'use_index', label: 'Dùng để so giá thuê', type: 'select', opts: [['', 'Không'], ['1', 'Có, căn này tương đồng']], hint: 'Chỉ chọn Có khi cùng loại phòng, diện tích và nội thất' }, { k: 'method', label: 'Cách thu thập', type: 'text', wide: 1 }, { k: 'note', label: 'Ghi chú', type: 'area' }];
+const open = (r) => BU.form({ title: r ? 'Sửa số liệu thị trường' : 'Thêm số liệu thị trường', fields: FIELDS, value: r?.data || { metric: 'Giá thuê căn tương đồng', unit: '₫/căn/tháng', segment: 'Phổ thông', value_type: 'asking', status: 'verified', grade: 'C', use_index: '1', accessed: BU.P?.D.today }, save: async (v) => { const x = (await BU.put('market', null, v, r?.id)).data; AG.toast(x.data.grade === 'D' && v.grade !== 'D' ? 'Đã lưu, xếp nhóm D vì chưa có nguồn kiểm chứng' : 'Đã lưu', 'success'); await BU.refresh(); } });
+let sel = 0, g = '', live = null; try { live = JSON.parse(localStorage.getItem(WB)); } catch (_) { live = null; }
+const series = () => AG_MARKET.wb.series.map(s => ({ ...s, v: live?.series?.[s.id] || s.v })), nf = (v, u) => v.toLocaleString('vi-VN', { maximumFractionDigits: u === 'USD' || /₫/.test(u) ? 0 : 2 }) + (u === '%' ? '%' : ' ' + u), safe = (u) => /^https?:\/\//i.test(u || '') ? u : '';
+
+async function update() { // chỉ gọi API công khai của World Bank, không gửi dữ liệu nào của doanh nghiệp
+    const b = $('wbBtn'); b.disabled = true; b.textContent = 'Đang cập nhật…';
+    try {
+        const out = {}; let up = ''; const y = new Date().getFullYear();
+        await Promise.all(AG_MARKET.wb.series.map(async s => { const r = await fetch(`https://api.worldbank.org/v2/country/VNM/indicator/${s.id}?format=json&date=2014:${y}&per_page=50`, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw 0; const [h, l] = await r.json(); const v = Object.fromEntries((l || []).filter(x => typeof x.value === 'number' && /^\d{4}$/.test(x.date)).map(x => [x.date, Math.round(x.value * 100) / 100])); if (!Object.keys(v).length) throw 0; out[s.id] = v; if (/^\d{4}-\d\d-\d\d$/.test(h.lastupdated)) up = h.lastupdated; }));
+        live = { updated: up, accessed: BU.P.D.today, series: out }; try { localStorage.setItem(WB, JSON.stringify(live)); } catch (_) { /* bộ nhớ đầy: vẫn dùng được trong phiên này */ } AG.toast('Đã cập nhật từ World Bank', 'success'); BU.set({});
+    } catch (_) { AG.toast('Không lấy được số liệu từ World Bank. Số liệu đang hiện vẫn giữ nguyên.', 'error'); b.disabled = false; b.textContent = 'Cập nhật từ World Bank'; }
+}
+function render(P, S) {
+    const ss = series(), s = ss[sel], yrs = Object.keys(s.v).sort(), src = live || { updated: AG_MARKET.wb.updated, accessed: AG_MARKET.accessed }, own = P.rec('market'), all = [...own.map(r => ({ ...r.data, id: r.id })), ...AG_MARKET.items.map(i => ({ ...i, accessed: AG_MARKET.accessed }))].filter(i => !g || i.grade === g), ix = BI.rentIndex(P, S.bids, S.end), end = S.end;
+    const idx = S.bids.map(b => [b, BI.rentIndex(P, [b], end), BI.facts(P, [b], [end])]), tot = BI.facts(P, S.bids, [end]), mean = U.div(tot.rent, tot.occ), cm = (a, b) => { const p = a && b ? (a - b) / b * 100 : null; return p === null ? '–' : Math.abs(p) < .05 ? 'Không đổi' : (p > 0 ? '+' : '') + esc(U.p1(p)); }, tg = (b) => BI.target(P, 'OCC', b)[0];
+    $('main').innerHTML = `<div class="fin-grid">${box('Kinh tế Việt Nam theo năm', `<label class="field" style="max-width:320px;margin-bottom:10px"><span class="field__label">Chỉ tiêu</span><select class="field__select" id="ind">${ss.map((x, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(x.name)} (${esc(x.unit)})</option>`).join('')}</select></label><div id="c1"></div><p class="bi-note">Nguồn: <a class="bi-link" target="_blank" rel="noopener noreferrer" href="https://data.worldbank.org/indicator/${esc(s.id)}?locations=VN">World Bank, ${esc(s.id)}</a>. Nguồn cập nhật ${AG.fmt.date(src.updated)}, truy cập ${AG.fmt.date(src.accessed)}. Năm mới nhất có số: ${yrs[yrs.length - 1]}.</p>`, '<button type="button" class="btn btn--ghost btn--sm" id="wbBtn">Cập nhật từ World Bank</button>')}
+        ${box('Chỉ số giá thuê', ix ? `<div class="kpi-value">${Math.round(ix.index)}</div><p>Nhóm so sánh = 100. Giá bình quân của mình ${esc(U.tr(ix.ours))}, nhóm so sánh ${esc(U.tr(ix.market))} (${ix.n} mẫu${ix.asking ? `, ${ix.asking} mẫu là giá rao` : ''}).</p>${ix.n < 10 ? '<p class="bi-note">Dưới 10 mẫu, chỉ nên xem để tham khảo.</p>' : ''}` : none('Chưa có mẫu so sánh', 'Thêm giá các căn tương đồng quanh toà nhà, có đường dẫn nguồn, và chọn "Dùng để so giá thuê".'))}</div>
+        <h2 class="bi-sec">So sánh giá thuê, tháng ${U.mk(end)}</h2>` + table(['Toà nhà', 'Giá bình quân', 'So với tháng trước', 'So với các toà của mình', 'Lấp đầy so với mục tiêu', 'So với căn tương đồng'], idx.map(([b, x, f]) => { const a = U.div(f.rent, f.occ), o = BI.facts(P, [b], [U.addM(end, -1)]), q = U.pct(f.occ, f.avail); return [esc(P.name(b)), a ? esc(U.tr(a)) : '–', cm(a, U.div(o.rent, o.occ)), cm(a, mean), q === null ? '–' : `${esc(U.p1(q))} / ${tg(b)}%`, x ? `${Math.round(x.index)}${x.local ? '' : ' <span class="cell-muted">(mẫu chung)</span>'}` : '–']; }))
+        + `<p class="bi-note">Giá theo căn, chưa quy đổi diện tích và nội thất vì website chưa có diện tích phòng.</p><div class="fin-head" style="margin-top:22px"><h2 class="bi-sec" style="margin:0">Số liệu có nguồn</h2><label class="field" style="min-width:240px"><select class="field__select" id="gr" aria-label="Lọc độ tin cậy"><option value="">Mọi độ tin cậy</option>${Object.entries(GRADE).map(([k, t]) => `<option value="${k}" ${g === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>`
+        + table(['Chỉ tiêu', 'Giá trị', 'Kỳ', 'Khu vực, phân khúc', 'Nguồn', 'Loại', 'Độ tin cậy', ''], all.map(i => [`${esc(i.metric)}${i.use_index === '1' ? ' <span class="pill pill--green">So giá thuê</span>' : ''}${i.note ? `<br><span class="cell-muted">${esc(i.note)}</span>` : ''}`, `<b>${esc(nf(Number(i.value), i.unit))}</b>`, esc(i.period), `${esc(i.area)}<br><span class="cell-muted">${esc(i.segment)}</span>`, `${safe(i.url) ? `<a class="bi-link" target="_blank" rel="noopener noreferrer" href="${esc(i.url)}">${esc(i.org)}</a>` : esc(i.org)}<br><span class="cell-muted">${esc(i.report || '')}${i.published ? ', công bố ' + AG.fmt.date(i.published) : ''}${i.accessed ? ', truy cập ' + AG.fmt.date(i.accessed) : ''}</span>`, esc(VT[i.value_type]), `<span class="pill ${i.grade === 'D' ? 'pill--red' : i.grade === 'C' ? 'pill--amber' : 'pill--green'}">Nhóm ${esc(i.grade)}</span><br><span class="cell-muted">${esc(STATUS[i.status])}</span>`, i.id ? `<div class="btn-row">${canEdit ? `<button type="button" class="btn btn--ghost btn--sm" data-edit="${esc(i.id)}">Sửa</button>` : ''}${canDel ? `<button type="button" class="btn btn--ghost btn--sm" data-del="${esc(i.id)}">Xoá</button>` : ''}</div>` : '']), 'wrap')
+        + '<p class="bi-note">Nhóm D không bao giờ được dùng để tính. Số của Savills thuộc căn hộ dịch vụ hạng A, B, C, không phải chuẩn cho phân khúc phổ thông.</p>';
+    BU.line($('c1'), { labels: yrs, series: [{ name: s.name, color: C.up, values: yrs.map(y => s.v[y]) }], fmt: v => nf(v, s.unit), axis: v => v.toLocaleString('vi-VN', { maximumFractionDigits: 1 }), zero: s.unit === '%' && Math.min(...Object.values(s.v)) < 15 });
+    $('ind').onchange = (e) => { sel = +e.target.value; render(P, S); $('ind').focus(); }; $('gr').onchange = (e) => { g = e.target.value; render(P, S); }; $('wbBtn').onclick = update;
+    $('main').onclick = (e) => { const id = e.target.closest('[data-edit]')?.dataset.edit, d = e.target.closest('[data-del]')?.dataset.del, r = own.find(x => String(x.id) === String(id || d)); if (!r) return; id ? open(r) : BU.del(r.id, `số liệu "${r.data.metric}" (${r.data.org})`); };
+}
+$('add').onclick = () => open(); BU.start({ render });
+</script>
+</body></html>

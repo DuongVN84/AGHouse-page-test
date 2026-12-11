@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Mẫu hợp đồng — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="contracts" data-sub="templates">
 <div class="crumb"><a href="contracts.html">← Hợp đồng</a></div>
@@ -35,12 +35,12 @@
 </div>
 <aside class="preview-panel"><h3>Các ô tự điền</h3><p class="field__hint" style="margin-bottom:12px">Bấm để chép, rồi dán vào file Word.</p><div id="chips"></div></aside>
 </div>
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/contract-doc.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
 const $ = (id) => document.getElementById(id), T = ContractDoc.Template;
 const LABEL = { contractCode: 'Số hợp đồng', signDate: 'Ngày ký', duration: 'Số tháng thuê', startDate: 'Ngày bắt đầu', endDate: 'Ngày kết thúc', handoverDate: 'Ngày bàn giao', note: 'Ghi chú', rent: 'Tiền thuê', rentText: 'Tiền thuê bằng chữ', deposit: 'Tiền cọc', depositText: 'Tiền cọc bằng chữ', cleaningFee: 'Phí vệ sinh', paymentDay: 'Ngày thu tiền',
@@ -63,13 +63,18 @@ async function render() {
         : '<p class="field__hint" style="margin-bottom:10px">Chưa có mẫu riêng.</p>';
 }
 async function use(on) { const t = await T.get(); await T.save({ ...t, active: on }); AG.toast(on ? 'Đã chuyển sang mẫu riêng' : 'Đã chuyển về mẫu có sẵn', 'success'); render(); }
-async function del() { if (await AG.confirmAsync('Xoá mẫu riêng này?')) { await T.remove(); render(); } }
+async function del() {
+    const t = await T.get();
+    if (t && await AG.confirmDelete({ what: `mẫu "${t.name}"`, items: ['Tải Word sẽ dùng lại mẫu có sẵn'], note: 'File bị xoá khỏi trình duyệt này. Muốn dùng lại phải nhập từ máy.' })) { await T.remove(); AG.toast('Đã xoá mẫu', 'success'); render(); }
+}
 $('file').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
         const s = await ContractDoc.scanTemplate(f);
         if (s.unknown.length) return AG.toast('File có ô không đúng tên: ' + s.unknown.map(k => '${' + k + '}').join(', ') + ' — sửa rồi nhập lại', 'error');
         if (!s.known.length) return AG.toast('File chưa có ô tự điền nào dạng ${...}', 'error');
+        const old = await T.get();
+        if (old && !await AG.confirmDelete({ title: `Thay mẫu "${old.name}"?`, text: `Mẫu cũ bị xoá và thay bằng "${f.name}".`, note: 'Muốn dùng lại mẫu cũ phải nhập lại từ máy.', ok: 'Thay mẫu' })) return;
         await T.save({ name: f.name, blob: new Blob([await f.arrayBuffer()]), fields: s.known.length, saved_at: new Date().toISOString(), active: true });
         AG.toast(`Đã nhập ${f.name} (${s.known.length} ô tự điền) và đặt làm mẫu đang dùng`, 'success'); render();
     } catch (err) { AG.toast('Không đọc được file: ' + err.message, 'error'); }

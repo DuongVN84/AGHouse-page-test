@@ -3,13 +3,13 @@
    Máy chủ tự chèn file này vào mọi trang; GitHub Pages không có file này nên vẫn dùng localStorage.
 
    Cách hoạt động: mock-db.js vẫn giữ toàn bộ nghiệp vụ (các route), chỉ đổi nơi lưu:
-   1. Trước mỗi lệnh: đọc dữ liệu mới nhất từ PostgreSQL vào bộ nhớ.
+   1. Trước mỗi lệnh: đọc dữ liệu mới nhất từ PostgreSQL vào bộ nhớ (bỏ qua nếu vừa đọc — xem run()).
    2. Route chạy trên bộ nhớ → so sánh trước/sau → ra danh sách dòng thêm/sửa/xoá.
    3. Gửi lên máy chủ, ghi trong 1 transaction. Nếu dữ liệu vừa bị người khác sửa (409) → đọc lại, chạy lại.
    ============================================================ */
 (function (global) {
   'use strict';
-  const COLLECTIONS = ['users', 'owners', 'buildings', 'rooms', 'tenants', 'contracts', 'contract_docs', 'vehicles', 'tamtru_records', 'invoices', 'utility_readings', 'issues', 'finance_entries'];
+  const COLLECTIONS = ['roles', 'users', 'owners', 'buildings', 'rooms', 'tenants', 'contracts', 'contract_docs', 'vehicles', 'tamtru_records', 'invoices', 'utility_readings', 'issues', 'finance_entries', 'bi_records'];
   const SKIP = new Set(['id', 'created_at', 'updated_at']);
   let mem = {}, rev = null, loadedAt = 0, queue = Promise.resolve();
 
@@ -26,14 +26,14 @@
     contracts_check: 'Ngày kết thúc hợp đồng phải sau ngày bắt đầu',
     utility_readings_check: 'Chỉ số điện mới phải lớn hơn hoặc bằng chỉ số cũ',
     users_email_key: 'Email đã tồn tại', buildings_code_key: 'Mã toà đã tồn tại',
-    contracts_code_key: 'Sá»‘ há»£p Ä‘á»“ng Ä‘Ã£ tá»“n táº¡i', rooms_building_id_code_key: 'Số phòng đã tồn tại trong toà này',
+    contracts_code_key: 'Số hợp đồng đã tồn tại', rooms_building_id_code_key: 'Số phòng đã tồn tại trong toà này',
   };
   const CODE = {
     NODB: 'Không kết nối được PostgreSQL — kiểm tra dịch vụ postgresql-x64-16 đang chạy',
     NETWORK: 'Không kết nối được máy chủ — kiểm tra cửa sổ start-database.cmd còn mở',
     INVALID: 'Sai email hoặc mật khẩu', AG401: 'Phiên đăng nhập đã hết, hãy đăng nhập lại',
     AG403: 'Tài khoản không có quyền thực hiện thao tác này', AG409: 'Dữ liệu vừa được người khác thay đổi, hãy thử lại',
-    AG422: 'Mật khẩu cần ít nhất 8 ký tự', 23502: 'Thiếu thông tin bắt buộc', 23503: 'Dữ liệu đang được dùng ở nơi khác',
+    AG422: 'Mật khẩu cần ít nhất 8 ký tự', AG423: 'Phải còn ít nhất một tài khoản quản trị đang hoạt động', 23502: 'Thiếu thông tin bắt buộc', 23503: 'Dữ liệu đang được dùng ở nơi khác',
     23505: 'Dữ liệu bị trùng', 23514: 'Giá trị không hợp lệ', 22001: 'Nội dung quá dài',
   };
   function toError(e) {
@@ -109,7 +109,10 @@
 
     const isRead = (opts.method || 'GET').toUpperCase() === 'GET';
     for (let attempt = 1; ; attempt++) {
-      if (!isRead || Date.now() - loadedAt > 1000) {
+      // Đọc: dùng lại dữ liệu nếu vừa tải < 1 giây. Ghi: dùng lại nếu < 60 giây — an toàn vì web.commit()
+      // so rev; dữ liệu đã đổi → 409 → vòng lặp tải lại và chạy lại route (attempt > 1 luôn tải lại).
+      const age = Date.now() - loadedAt;
+      if (attempt > 1 || age > (isRead ? 1000 : 60000)) {
         try { setState(await http('GET', '/api/state')); }
         catch (e) {
           if (e.code === 'AG401') { clear(); location.reload(); } else banner(toError(e).error.message);
@@ -137,6 +140,11 @@
     read: (k) => mem[k] === undefined ? null : JSON.parse(mem[k]),
     write: (k, v) => { mem[k] = JSON.stringify(v); },
     secret: async (kind, id) => { try { return await http('GET', `/api/secret?kind=${kind}&id=${encodeURIComponent(id)}`); } catch (e) { throw toError(e); } },
+    // Zalo OA: không qua bộ nhớ/diff, gọi thẳng web.zalo() (AGZ00 = thông báo nghiệp vụ, hiện nguyên văn)
+    zalo: async (action, data = {}) => {
+      try { return await http('POST', '/api/zalo', { ...data, action }); }
+      catch (e) { throw e?.code === 'AGZ00' || e?.code === 'ZALO_OFF' ? { error: { code: e.code, message: e.message } } : toError(e); }
+    },
     // Xếp hàng: các lệnh chạy song song của một trang không ghi đè bộ nhớ của nhau
     wrap: (api) => (path, opts = {}) => { const p = queue.then(() => run(api, path, opts)); queue = p.catch(() => {}); return p; },
   };

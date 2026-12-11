@@ -1,0 +1,100 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Hiệu quả kinh doanh — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="analytics" data-sub="all">
+<div class="page-head">
+    <div><h1>Hiệu quả kinh doanh</h1><div class="sub" id="sub">Tính từ hoá đơn, hợp đồng và sổ thu chi.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost only-phone" href="analytics-market.html">Thị trường</a><a class="btn btn--ghost only-phone" href="analytics-plan.html">Dự báo</a><a class="btn btn--ghost only-phone" href="analytics-advice.html">Khuyến nghị</a><a class="btn btn--ghost" href="analytics-setup.html">Dữ liệu và mục tiêu</a><a class="btn btn--ghost" href="analytics-report.html">Báo cáo</a></div>
+</div>
+<div id="filter"></div>
+<div id="tabs"></div>
+<div id="main"><div class="bi-none">Đang tải…</div></div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/analytics.js?v=202612111121"></script>
+<script src="../assets/analytics-ui.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const { $, esc, fmt, box, table, none, C } = BU, U = BI.u, TABS = { exec: 'Điều hành', property: 'Toà nhà', finance: 'Tài chính', customer: 'Khách hàng', invest: 'Đầu tư' };
+let tab = TABS[AG.qs('tab')] ? AG.qs('tab') : 'exec', moreAlerts = false;
+const link = (href, t) => `<a class="bi-link" href="${href}">${t}</a>`, axis = (v) => Fin.short(v), p0 = U.p1;
+
+// Chuỗi theo tháng; tháng chưa đủ hoá đơn của nhóm toà đang xem thì bỏ trống
+function trend(P, S, g) { const end = S.per.keys[S.per.keys.length - 1] < S.end ? S.per.keys[S.per.keys.length - 1] : S.end, ks = U.range(U.addM(end, -11), end).filter(k => k >= P.keys[0]); return { labels: ks.map(k => `${+k.slice(5)}/${k.slice(2, 4)}`), values: ks.map(k => P.coverage(k, S.bids) > .999 ? g(BI.facts(P, S.bids, [k])) : null) }; }
+const draw = (id, t, name, f, ax, o = {}) => BU.line($(id), { labels: t.labels, series: [{ name, color: o.color || C.main, values: t.values }], fmt: f, axis: ax, ...o });
+const gapNote = (...ts) => ts.some(t => t.values.includes(null)) ? '<p class="bi-note">Tháng chưa có hoá đơn của mọi toà đang xem thì để trống.</p>' : '';
+
+const VIEW = {
+    exec(P, S, x) {
+        const al = BI.alerts(P, S.bids, x.end), rs = BI.recommend(P, S.bids, x.end), r = trend(P, S, f => f.revenue), o = trend(P, S, f => U.pct(f.occ, f.avail)), t = BI.target(P, 'OCC', S.bid), show = moreAlerts ? al : al.slice(0, 6), goal = Number(P.cfg.company.target_units), n = P.D.units.length;
+        $('main').innerHTML = BU.coverage(x.f) + BU.cards(x, ['REV', 'OCC', 'AVG_RENT', 'COLLECT', 'NOI', 'NET', 'OCF', 'AR'])
+            + `<div class="fin-grid" style="margin-top:14px">${box('Doanh thu theo tháng', '<div id="c1"></div>' + gapNote(r))}${box('Tỷ lệ lấp đầy', '<div id="c2"></div>', `<div class="legend">${BU.legend([{ name: 'Thực tế', color: C.main }, { name: `Mục tiêu ${p0(t[0])}`, color: C.grey }])}</div>`)}</div>`
+            + `<div class="fin-grid">${box('Cảnh báo sớm', al.length ? `<div class="alist">${show.map(a => `<div class="alist__i">${BU.pill(a.level, a.level === 'bad' ? '▲ Nghiêm trọng' : '! Cần theo dõi')}<b>${esc(a.building)}: ${esc(a.title)}</b><p>${esc(a.text)}</p></div>`).join('')}</div>${al.length > 6 ? `<button type="button" class="btn btn--ghost btn--sm" id="more" style="margin-top:10px">${moreAlerts ? 'Thu gọn' : `Xem cả ${al.length} cảnh báo`}</button>` : ''}` : none('Không có cảnh báo', 'Mọi chỉ số đang trong ngưỡng đã đặt.'), `<span class="cell-muted">${al.filter(a => a.level === 'bad').length} nghiêm trọng, ${al.filter(a => a.level === 'warn').length} cần theo dõi</span>`)}
+               ${box('Nên làm trước', rs.length ? `<div class="alist">${rs.slice(0, 4).map(v => `<div class="alist__i" style="grid-template-columns:minmax(0,1fr)"><b>${esc(v.title)}</b><p style="grid-column:1">${esc(v.problem)}</p></div>`).join('')}</div>` : none('Chưa có khuyến nghị'), link('analytics-advice.html', 'Xem tất cả'))}</div>`
+            + (S.all ? `<div class="card" style="padding:18px"><div class="fin-head"><h3>Quy mô</h3><span><b>${n}</b> / ${goal} căn mục tiêu</span></div><span class="meter"><i style="width:${Math.min(100, n / goal * 100)}%"></i></span></div>` : '');
+        draw('c1', r, 'Doanh thu', BU.vnd, axis); BU.line($('c2'), { labels: o.labels, series: [{ name: 'Thực tế', color: C.main, values: o.values }, { name: 'Mục tiêu', color: C.grey, values: o.labels.map(() => t[0]), dash: 1 }], fmt: p0, axis: p0, max: 100 });
+        if ($('more')) $('more').onclick = () => { moreAlerts = !moreAlerts; render(P, S); };
+    },
+    property(P, S, x) {
+        if (S.bid) return unitView(P, S, x);
+        const sc = S.bids.map(b => BI.score(P, b, S.per)).sort((a, b) => (b.ranked ? b.score : -1) - (a.ranked ? a.score : -1)), v = (s, c) => { const k = BI.kpi(s.x, c); return k.v === null ? '<span class="cell-muted" title="' + esc(k.why) + '">–</span>' : esc(fmt(k.v, k.unit)); };
+        $('main').innerHTML = BU.coverage(x.f) + table(['Toà nhà', 'Căn', 'Doanh thu', 'Lấp đầy', 'Giá bình quân', 'Đã thu', 'Biên NOI', 'Điểm', 'Đủ dữ liệu', 'Xếp loại'], sc.map(s => [`<a class="bi-link" href="#" data-b="${esc(s.b)}">${esc(s.name)}</a>`, P.units.get(s.b).length, v(s, 'REV'), v(s, 'OCC'), v(s, 'AVG_RENT'), v(s, 'COLLECT'), v(s, 'NOI_MARGIN'), s.ranked ? `<b>${Math.round(s.score)}</b>` : '–', `${Math.round(s.complete)}%`, s.ranked ? esc(s.grade) : `<span class="pill pill--grey">${esc(s.grade)}</span>`]))
+            + `<p class="bi-note">Điểm 0–100 là thang nội bộ của doanh nghiệp, không phải chuẩn ngành. Toà có dưới ${P.cfg.min_complete}% trọng số đủ dữ liệu thì chưa xếp loại. ${link('analytics-setup.html?tab=targets', 'Sửa trọng số và mục tiêu')}</p>
+            <div class="fin-grid" style="margin-top:14px">${box('Doanh thu thuê trên mỗi căn sẵn có', '<div id="h1"></div>')}${box('Tiền phòng mất vì phòng trống', '<div id="h2"></div>')}</div>`;
+        $('main').onclick = (e) => { const a = e.target.closest('[data-b]'); if (a) { e.preventDefault(); BU.set({ bid: a.dataset.b, area: '', seg: '' }); scrollTo(0, 0); } };
+        const l = (g) => sc.map(s => ({ name: s.name, value: g(s) })).filter(r => r.value > 0).sort((a, b) => b.value - a.value);
+        BU.hbars($('h1'), l(s => U.div(s.x.f.rent, s.x.f.avail)), U.tr); BU.hbars($('h2'), l(s => s.x.f.vacLoss).map(r => ({ ...r, color: C.down })), U.tr, 'Không có phòng trống trong kỳ');
+    },
+    finance(P, S, x) {
+        const prev = BI.facts(P, S.bids, S.per.prev), same = prev.cov > .999 && x.f.cov > .999, n = S.per.keys.length / S.per.prev.length, f = x.f, d = (a, b) => !same || a === null || a === undefined || b === undefined ? '–' : `${a - b * n > 0 ? '+' : ''}${esc(U.tr(a - b * n))}`;
+        const row = (name, g, cls, sign = 1) => { const a = g(f), b = g(prev); return { cls, cells: [name, a === undefined || a === null ? '<span class="cell-muted">Chưa đủ dữ liệu</span>' : esc(BU.vnd(a * sign)), same && b !== undefined && b !== null ? esc(BU.vnd(b * sign)) : '–', a == null ? '–' : d(a * sign, b === undefined || b === null ? undefined : b * sign), a == null || !f.revenue ? '–' : p0(a * sign / f.revenue * 100)] }; };
+        const exp = (c) => f.gaps[c] && !f.exp[c] ? { cells: [BI.CAT[c][0], '<span class="cell-muted">Chưa ghi</span>', same && prev.exp[c] ? esc(BU.vnd(-prev.exp[c])) : '–', '–', '–'] } : !BI.OP.slice(0, 3).includes(c) && !f.exp[c] && !prev.exp[c] ? null : row(BI.CAT[c][0] + (c === 'rent' && f.accrued ? ' <span class="cell-muted">(gồm phần theo hồ sơ toà)</span>' : '') + (f.gaps[c] ? ' <span class="cell-muted">(chưa ghi đủ)</span>' : ''), q => U.num(q.exp[c]), '', -1);
+        const pl = [row('Tiền phòng', q => q.rent), row('Tiền điện thu của khách', q => q.elec), row('Tiền nước thu của khách', q => q.water), row('Dịch vụ, gửi xe, khoản khác', q => q.ancillary), row('Giảm trừ', q => q.discount, '', -1), row('Chênh lệch làm tròn, điều chỉnh', q => q.revenue - q.rent - q.elec - q.water - q.ancillary + q.discount), row('Doanh thu', q => q.revenue, 'row-total'), ...['rent', 'elec', 'water', 'supplies', 'repair'].map(exp), row('Lợi nhuận gộp', q => q.gross, 'row-total'), exp('labor'), exp('other'), row('NOI', q => q.noi, 'row-total'), exp('marketing'), exp('unusual'), row('Thu khác', q => q.otherIncome), row('EBITDA', q => q.ebitda, 'row-total'), row('Khấu hao', q => q.dep, '', -1), row('Lãi vay', q => q.interest, '', -1), row('Thuế', q => q.costOk ? q.tax : undefined, '', -1), row('Lợi nhuận ròng', q => q.net, 'row-total'), row('Dòng tiền hoạt động (tiền đã thu)', q => q.ocf), row('Dòng tiền tự do', q => q.fcf)].filter(r => r && !(/làm tròn|Giảm trừ|Thu khác|Khấu hao|Lãi vay/.test(r.cells[0]) && /^(−|-)?0\s/.test(r.cells[1]) && !/[1-9]/.test(r.cells[2])));
+        const v = BI.pvm(P, S.bids, S.per.prev, S.per.keys), bk = S.per.keys.filter(k => k <= x.end), bd = BI.budget(P, S.bids, bk), bf = bd && BI.facts(P, S.bids, bk), par = BI.pareto(Object.keys(BI.CAT).map(c => ({ name: BI.CAT[c][0], value: U.num(f.exp[c]), color: Fin.COLORS.cats[c] })));
+        $('main').innerHTML = BU.coverage(f) + (f.why && f.cells ? `<div class="banner banner--warning" style="margin-bottom:14px"><div><strong>Chưa tính được lợi nhuận.</strong> ${esc(f.why)}. ${link('finance.html', 'Ghi chi phí')} hoặc ${link('analytics-setup.html?tab=profile', 'nhập tiền thuê toà')}.</div></div>` : '')
+            + BU.cards(x, ['OPEX', 'GP_MARGIN', 'NOI_MARGIN', 'NET_MARGIN', 'OER', 'BE_REV', 'BE_OCC', 'DSCR'])
+            + `<h2 class="bi-sec">Kết quả kinh doanh</h2>` + table([esc(S.name), esc(S.per.label), 'So với ' + esc(S.per.vs), 'Thay đổi', '% doanh thu'], pl) + `<p class="bi-note">Doanh thu ghi theo hoá đơn của kỳ; dòng tiền tính theo tiền đã thu. Tiền cọc không phải doanh thu.${f.notes?.length ? ' ' + esc(f.notes.join('. ')) + '.' : ''}</p>
+            <div class="fin-grid" style="margin-top:14px">${box(`Vì sao tiền phòng thay đổi so với ${S.per.vs}`, v ? `<div id="h1"></div><p class="bi-note">Tổng thay đổi ${esc(U.tr(v.to - v.from))}, trên ${v.bids.length}/${S.bids.length} toà có đủ dữ liệu hai kỳ. Đây là phép tách số liệu, không phải nguyên nhân đã xác nhận.</p>` : none('Chưa đủ dữ liệu hai kỳ để so'))}
+            ${box('Cơ cấu chi phí đã ghi', '<div id="h2"></div>')}</div>
+            <div class="fin-grid">${box('Thực tế so với ngân sách', bd ? table(['', 'Thực tế', 'Ngân sách', 'Chênh lệch'], [['Doanh thu', bf.revenue, bd.revenue], ['Chi phí đã ghi', bf.opex, bd.expense]].map(([t, a, b]) => [t, esc(U.tr(a)), b === null ? '–' : esc(U.tr(b)), b ? `${esc(U.tr(a - b))} (${esc(U.p1((a - b) / b * 100))})` : '–'])) + '<p class="bi-note">Ngân sách năm chia đều 12 tháng.</p>' : none('Chưa có ngân sách', 'Nhập ngân sách năm cho doanh nghiệp hoặc từng toà.', 'analytics-setup.html?tab=budget', 'Nhập ngân sách'))}
+            ${box('Doanh thu theo toà nhà (Pareto)', '<div id="h3"></div>')}</div>`;
+        if (v) BU.hbars($('h1'), [['Giá thuê', v.price], ['Lấp đầy', v.occ], ['Cơ cấu toà', v.mix], ['Số căn', v.units]].map(([name, value]) => ({ name, value })), U.tr);
+        BU.hbars($('h2'), par.map(r => ({ ...r, note: `${p0(r.share)}, cộng dồn ${p0(r.cum)}` })), U.tr, 'Chưa có phiếu chi trong kỳ'); BU.hbars($('h3'), BI.pareto(S.bids.map(b => ({ name: P.name(b), value: BI.facts(P, [b], S.per.keys).revenue }))).map(r => ({ ...r, note: `cộng dồn ${p0(r.cum)}` })), U.tr);
+    },
+    customer(P, S, x) {
+        const co = BI.cohort(P, S.bids), st = BI.stay(P, S.bids), m = BI.market(P, S.per.keys, S.bids), now = P.D.today.slice(0, 7), act = BI.activeCon(P, S.bids), ks = U.range(now, U.addM(now, 11)), late = act.filter(c => c.end && c.end < P.D.today).length, blank = act.filter(c => !c.end).length;
+        const pts = S.bids.map(b => { const f = BI.facts(P, [b], [x.end]); return [U.div(f.rent, f.occ), BI.retention(P, [b], x.end)?.pct ?? null]; }).filter(q => q[0] !== null && q[1] !== null), r = BI.corr(pts.map(q => q[0]), pts.map(q => q[1]));
+        $('main').innerHTML = BU.coverage(x.f) + BU.cards(x, ['RETENTION', 'ALOS', 'TURN', 'LEASE_TIME', 'LEADCONV', 'CAC', 'CLV', 'CLV_CAC', 'ROAS', 'CSAT', 'NPS', 'VAC_DAYS'])
+            + `<div class="fin-grid" style="margin-top:14px">${box('Khách cũ còn ở lại', co && co.pts.length > 1 ? `<div id="c1"></div><p class="bi-note">Theo dõi ${co.n} khách có hoá đơn tháng ${U.mk(co.start)}. Chỉ lấy các tháng đủ hoá đơn.</p>` : none('Chưa đủ dữ liệu'))}${box('Hợp đồng hết hạn 12 tháng tới', `<div id="c2"></div><p class="bi-note">Ngoài ra có ${late} hợp đồng đã quá hạn chưa gia hạn và ${blank} hợp đồng không có ngày kết thúc.</p>`)}</div>
+            <div class="fin-grid">${box('Hiệu quả từng kênh', m.n ? table(['Kênh', 'Chi phí', 'Liên hệ', 'Ký', 'Tỷ lệ ký', 'Chi phí / khách'], m.by.map(c => [esc(c.channel), esc(U.tr(c.cost)), c.leads, c.signed, c.leads ? p0(c.signed / c.leads * 100) : '–', c.signed ? esc(U.tr(c.cost / c.signed)) : '–'])) : none('Chưa có số liệu marketing của kỳ này', 'Nhập chi phí, số khách liên hệ và số khách ký theo kênh.', 'analytics-setup.html?tab=marketing', 'Nhập số liệu'))}
+            ${box('Giá thuê và tỷ lệ giữ khách', r ? `<p>Hệ số tương quan giữa giá bình quân và tỷ lệ giữ khách 6 tháng của ${r.n} toà: <b>${r.r.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</b> (${Math.abs(r.r) < .3 ? 'yếu' : Math.abs(r.r) < .6 ? 'trung bình' : 'mạnh'}).</p><p class="bi-note">Tương quan không chứng minh nguyên nhân. Với ${r.n} toà, con số này rất dễ thay đổi.</p>` : none('Cần ít nhất 5 toà đủ dữ liệu'))}</div>
+            <p class="bi-note">Thời gian thuê tính trên ${st.n} hợp đồng có ngày bắt đầu, mức giữa ${st.med === null ? '–' : BU.n1(st.med) + ' tháng'}.</p>`;
+        if (co && co.pts.length > 1) BU.line($('c1'), { labels: co.pts.map(q => U.mk(q.key)), series: [{ name: 'Còn ở lại', color: C.main, values: co.pts.map(q => q.v) }], fmt: p0, axis: p0, zero: true, max: 100 });
+        Fin.bars($('c2'), { keys: ks, series: [{ name: 'Hợp đồng', color: C.second, values: ks.map(k => act.filter(c => c.end >= P.D.today && c.end.slice(0, 7) === k).length) }], fmt: v => `${v} hợp đồng`, axis: v => v.toLocaleString('vi-VN'), caps: true });
+    },
+    invest(P, S, x) {
+        $('main').innerHTML = BU.coverage(x.f) + BU.cards(x, ['ROI', 'ROE', 'ROIC', 'COC', 'PAYBACK', 'CAPEX_U', 'PPU', 'DSCR']) + '<h2 class="bi-sec">Theo toà nhà</h2>' + table(['Toà nhà', 'Hình thức', 'Vốn đầu tư', 'Vốn / căn', 'Lợi nhuận ròng / căn', 'ROI năm', 'Hoàn vốn', 'Hạn thuê toà'], S.bids.map(b => { const p = P.prof.get(b) || {}, c = BI.ctx(P, [b], S.per), v = (k) => { const r = BI.kpi(c, k); return r.v === null ? `<span class="cell-muted" title="${esc(r.why)}">–</span>` : esc(fmt(r.v, r.unit)); }; return [esc(P.name(b)), P.prof.has(b) ? (p.model === 'own' ? 'Sở hữu' : 'Thuê lại') : '–', p.capex ? esc(U.tr(p.capex)) : '–', v('CAPEX_U'), v('PPU'), v('ROI'), v('PAYBACK'), p.model !== 'own' && p.lease_end ? AG.fmt.date(p.lease_end) : '–']; }))
+            + `<p class="bi-note">ROI quy năm từ lợi nhuận ròng của kỳ đang xem. ${link('analytics-setup.html?tab=profile', 'Nhập vốn đầu tư, khoản vay, hạn thuê toà')} · ${link('analytics-plan.html?tab=invest', 'Tính NPV, IRR cho dự án')}</p>`;
+    },
+};
+function unitView(P, S, x) {
+    const b = S.bid, s = BI.score(P, b, S.per), c = P.cell(b, x.end), med = U.median([...c.occ.values()]), vac = new Map(BI.vacancies(P, [b]).map(u => [u.id, u])), con = BI.activeCon(P, [b]), kwh = new Map(P.D.readings.filter(r => r.key === x.end && r.building_id === b).map(r => [r.unit, r.kwh])), r = trend(P, S, f => f.revenue);
+    $('main').innerHTML = `<p style="margin-bottom:12px"><a class="bi-link" href="#" id="back">← Tất cả toà nhà</a></p>` + BU.coverage(x.f) + BU.cards(x, ['REV', 'OCC', 'AVG_RENT', 'REVPAU', 'COLLECT', 'NOI', 'VAC_DAYS', 'RETENTION'])
+        + `<div class="fin-grid" style="margin-top:14px">${box('Doanh thu theo tháng', '<div id="c1"></div>' + gapNote(r))}${box(s.ranked ? `Điểm hiệu quả ${Math.round(s.score)}/100: ${s.grade}` : 'Điểm hiệu quả: chưa đủ dữ liệu', `<table class="now">${s.groups.map(g => `<tr><th scope="row">${esc(g.name)} <span class="cell-muted">(trọng số ${Math.round(g.weight)}%)</span></th><td>${g.score === null ? 'Chưa đủ dữ liệu' : Math.round(g.score)}</td></tr>`).join('')}</table><p class="bi-note">Đủ ${Math.round(s.complete)}% trọng số. Thang nội bộ, không phải chuẩn ngành.</p>`)}</div>
+        <h2 class="bi-sec">Từng căn, tháng ${U.mk(x.end)}</h2>` + table(['Căn', 'Hiện nay', 'Tiền phòng', 'So giá giữa của toà', 'Điện (kWh)', 'Hết hạn hợp đồng'], P.units.get(b).map(u => { const rent = c.occ.get(u.id), d = rent && med ? (rent - med) / med * 100 : null, k = con.find(q => q.units.includes(u.id)), v = vac.get(u.id); return [esc(u.code) + (u.group ? ` <span class="cell-muted">(gộp ${esc(u.group)})</span>` : ''), v ? BU.pill(v.days > P.cfg.alerts.vacant_days ? 'bad' : 'warn', v.days === null ? 'Trống' : `Trống ${v.days} ngày`) : u.status === 'occupied' ? 'Đang thuê' : u.status === 'reserved' ? 'Đã cọc' : esc({ maintenance: 'Bảo trì' }[u.status] || u.status), rent ? esc(BU.vnd(rent)) : '–', d === null ? '–' : (d > 0 ? '+' : '') + esc(U.p1(d)), kwh.has(u.id) ? Math.round(kwh.get(u.id)).toLocaleString('vi-VN') : '–', k?.end ? AG.fmt.date(k.end) + (k.end < P.D.today ? ' <span class="pill pill--red">Đã hết hạn</span>' : '') : '–']; }));
+    draw('c1', r, 'Doanh thu', BU.vnd, axis); $('back').onclick = (e) => { e.preventDefault(); BU.set({ bid: '' }); };
+}
+function render(P, S) {
+    BU.tabs($('tabs'), TABS, tab, (t) => { tab = t; history.replaceState(null, '', '?tab=' + t); render(BU.P, BU.state()); }); $('main').onclick = null;
+    if (!S.bids.length) { $('main').innerHTML = none('Không có toà nào khớp bộ lọc'); return; }
+    $('sub').textContent = `${S.name} · ${S.per.label}. Tính từ hoá đơn, hợp đồng và sổ thu chi.`; VIEW[tab](P, S, BI.ctx(P, S.bids, S.per));
+}
+BU.start({ render });
+</script>
+</body></html>

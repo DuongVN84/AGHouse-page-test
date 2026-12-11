@@ -1,0 +1,76 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Báo cáo quản trị — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="analytics" data-sub="report">
+<div class="page-head">
+    <div><h1>Báo cáo quản trị</h1><div class="sub" id="sub">Chọn kỳ, báo cáo được lập từ số liệu mới nhất.</div></div>
+    <div class="page-head__actions no-print"><a class="btn btn--ghost only-phone" href="analytics.html">Hiệu quả kinh doanh</a><button type="button" class="btn btn--ghost" id="pdf" data-can="analytics:export">In hoặc lưu PDF</button><button type="button" class="btn btn--primary" id="xls" data-can="analytics:export">⬇ Xuất Excel</button></div>
+</div>
+<div id="filter"></div>
+<div id="main" class="report-doc"><div class="bi-none">Đang tải…</div></div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/xlsx.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/analytics.js?v=202612111121"></script>
+<script src="../assets/market-data.js?v=202612111121"></script>
+<script src="../assets/analytics-advisor.js?v=202612111121"></script>
+<script src="../assets/analytics-ui.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const { $, esc, table, fmt, C } = BU, U = BI.u; let last = null;
+const sg = (v) => (v > 0 ? '+' : '') + U.tr(v), li = (l, e) => l.length ? `<ul>${l.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : `<p class="cell-muted">${esc(e)}</p>`;
+// Một lần tính cho cả trang và file Excel
+function build(P, S) {
+    const x = BI.ctx(P, S.bids, S.per), f = x.f, k = (c) => BI.kpi(x, c), end = x.end, why = BI.ask(P, S, 'why'), sc = S.bids.map(b => BI.score(P, b, S.per)).sort((a, b) => (b.ranked ? b.score : -1) - (a.ranked ? a.score : -1)), al = BI.alerts(P, S.bids, end), rs = BI.recommend(P, S.bids, end), bk = S.per.keys.filter(m => m <= end), bd = BI.budget(P, S.bids, bk), bf = BI.facts(P, S.bids, bk), fc = ['revenue', 'occ', 'noi'].map(s => BI.predict(P, S.bids, s, 12)), act = P.rec('action').filter(r => !r.building_id || S.bids.includes(r.building_id)), ix = BI.rentIndex(P, S.bids, end), occ = k('OCC'), keep = k('RETENTION'), col = k('COLLECT'), exp = al.filter(a => /hết hạn, chưa gia hạn/.test(a.title)), it = AG_MARKET.items.filter(i => i.grade !== 'D');
+    const good = (q) => BI.level(q) === 'good', v = (q) => fmt(q.v, q.unit), m = (n, p) => it.find(i => i.metric === n && (!p || i.area === p)), say = (i) => `${i.metric}, ${i.period[0].toLowerCase() + i.period.slice(1)}: ${i.value.toLocaleString('vi-VN')}${i.unit === '%' ? '%' : ' ' + i.unit} (${i.org})`;
+    const swot = { // chỉ nêu ý có số liệu đứng sau
+        'Điểm mạnh': [good(occ) && `Lấp đầy ${v(occ)}, đạt mục tiêu ${occ.t[0]}%`, good(keep) && `Giữ được ${v(keep)} khách sau 6 tháng`, good(col) && `Đã thu ${v(col)} hoá đơn của kỳ`, k('NOI_MARGIN').v !== null && good(k('NOI_MARGIN')) && `Biên NOI ${v(k('NOI_MARGIN'))}`].filter(Boolean),
+        'Điểm yếu': [occ.v !== null && !good(occ) && `Lấp đầy ${v(occ)}, dưới mục tiêu ${occ.t[0]}%`, col.v !== null && !good(col) && `Mới ghi thu ${v(col)} hoá đơn của kỳ`, keep.v !== null && !good(keep) && `Giữ khách 6 tháng ${v(keep)}, dưới mục tiêu ${keep.t[0]}%`, exp.length && `${exp.length} toà có hợp đồng khách đã hết hạn chưa gia hạn`, !f.costOk && 'Chưa ghi đủ chi phí nên chưa biết lợi nhuận'].filter(Boolean),
+        'Cơ hội': [...rs.filter(r => r.revenue_up).map(r => `${r.title}: tối đa ${U.tr(r.revenue_up)} một năm`), m('Tăng trưởng GRDP', 'TP. Hồ Chí Minh') && say(m('Tăng trưởng GRDP', 'TP. Hồ Chí Minh'))].filter(Boolean),
+        'Rủi ro': [m('CPI nhà ở, điện nước, chất đốt, vật liệu xây dựng') && say(m('CPI nhà ở, điện nước, chất đốt, vật liệu xây dựng')), m('Lãi suất cho vay bình quân, mức cao') && say(m('Lãi suất cho vay bình quân, mức cao')), ...al.filter(a => /thuê toà/.test(a.title)).map(a => `${a.building}: ${a.title.toLowerCase()}, ${a.text}`)].filter(Boolean) };
+    return { P, S, x, f, k, end, why, sc, al, rs, bd, bf, fc, act, ix, swot, it };
+}
+const KP = { 'Tổng quan': ['REV', 'GROWTH', 'YOY', 'YTD', 'OCC', 'AVG_RENT', 'COLLECT', 'AR'], occ: ['OCC', 'ECO_OCC', 'VAC_DAYS', 'ALOS', 'TURN', 'LEASE_TIME', 'RETENTION', 'LEAK'], cost: ['OPEX', 'OER', 'CPAU', 'LEASE_R', 'UTIL_R', 'LABOR_R', 'MAINT', 'COST_G'], profit: ['GP', 'NOI', 'EBITDA', 'NET', 'NOI_MARGIN', 'OCF', 'FCF', 'BE_OCC'] };
+const kt = (R, codes) => table(['Chỉ số', 'Giá trị', 'Mục tiêu'], codes.map(c => { const q = R.k(c); return [esc(q.vi), q.v === null ? `<span class="cell-muted">Chưa đủ dữ liệu</span>` : `<b>${esc(fmt(q.v, q.unit))}</b>`, q.t ? `${q.dir < 0 ? '≤' : '≥'} ${esc(fmt(q.t[0], q.unit))}` : '–']; }));
+
+function render(P, S) {
+    const m = $('main'); if (!S.bids.length) { last = null; m.innerHTML = BU.none('Không có toà nào khớp bộ lọc'); return; }
+    const R = last = build(P, S), { x, f, why, sc, al, rs, bd, bf, fc, act, swot, it, k } = R, bad = al.filter(a => a.level === 'bad').length, n = [0], sec = (t, b) => `<section class="card"><h2>${++n[0]}. ${t}</h2>${b}</section>`, miss = f.costOk ? '' : `<p>${esc(f.why)}. Vì vậy chưa tính lợi nhuận, dòng tiền và hoà vốn.</p>`;
+    const prevF = BI.compare(P, S.bids, S.per.yoy, S.per.keys, q => q.revenue), wb = AG_MARKET.wb.series.slice(0, 5), ys = ['2021', '2022', '2023', '2024', '2025'], inT = it.filter(i => i.segment === 'Vĩ mô' || i.segment === 'Chi phí'), mkT = it.filter(i => !inT.includes(i)), src = [...new Map(it.map(i => [i.url, i])).values()], itRow = (l) => table(['Chỉ tiêu', 'Giá trị', 'Kỳ', 'Khu vực', 'Nguồn'], l.map(i => [esc(i.metric), `<b>${esc(i.value.toLocaleString('vi-VN'))} ${esc(i.unit)}</b>`, esc(i.period), esc(i.area), esc(i.org)]), 'wrap');
+    $('sub').textContent = `${S.name} · ${S.per.label}. Lập ngày ${AG.fmt.date(P.D.today)}.`;
+    m.innerHTML = BU.coverage(f)
+        + sec('Tóm tắt cho ban giám đốc', li([`Doanh thu ${S.per.label.toLowerCase()} là ${U.tr(f.revenue)}, đã ghi thu ${U.tr(f.paid)}.`, why.conclusion, `Lấp đầy ${f.avail ? U.p1(f.occ / f.avail * 100) : 'chưa có'}. Có ${BI.vacancies(P, S.bids).length} căn đang trống hôm nay.`, f.costOk ? `Lợi nhuận ròng ${U.tr(f.net)}, NOI ${U.tr(f.noi)}.` : `Chưa tính được lợi nhuận. ${f.why}.`, `${al.length} cảnh báo, trong đó ${bad} nghiêm trọng.`, ...(rs[0] ? [`Việc nên làm trước: ${rs[0].title[0].toLowerCase() + rs[0].title.slice(1)}.`] : [])], ''))
+        + sec('Kết quả kinh doanh', kt(R, KP['Tổng quan'])) + sec('Tăng trưởng doanh thu', `<div id="c1"></div><p>${esc(why.conclusion)}</p>` + (why.data.length ? table(['Khoản', 'Thay đổi so với ' + esc(S.per.vs)], why.data.map(([a, b]) => [esc(a), esc(b)])) : '') + `<p class="bi-note">${esc(why.method)}</p>`)
+        + sec('Công suất khai thác', kt(R, KP.occ)) + sec('Chi phí', miss + kt(R, KP.cost)) + sec('Lợi nhuận và dòng tiền', miss + kt(R, KP.profit) + (f.notes?.length ? `<p class="bi-note">${esc(f.notes.join('. '))}.</p>` : ''))
+        + sec('Hiệu quả từng toà nhà', table(['Toà nhà', 'Doanh thu', 'Lấp đầy', 'Giá bình quân', 'Điểm', 'Đủ dữ liệu', 'Xếp loại'], sc.map(s => { const q = (c) => { const z = BI.kpi(s.x, c); return esc(fmt(z.v, z.unit)); }; return [esc(s.name), q('REV'), q('OCC'), q('AVG_RENT'), s.ranked ? Math.round(s.score) : '–', Math.round(s.complete) + '%', esc(s.grade)]; })) + `<p class="bi-note">Thang điểm nội bộ, không phải chuẩn ngành. Toà đủ dưới ${P.cfg.min_complete}% trọng số thì không xếp loại.</p>`)
+        + sec('Kinh tế vĩ mô', table(['Việt Nam', ...ys], wb.map(s => [`${esc(s.name)} (${esc(s.unit)})`, ...ys.map(y => s.v[y] === undefined ? '–' : s.v[y].toLocaleString('vi-VN'))])) + '<p class="bi-note">World Bank. Dấu – là nguồn chưa công bố.</p>' + itRow(inT)) + sec('Thị trường căn hộ cho thuê', itRow(mkT) + `<p class="bi-note">Số của Savills thuộc căn hộ dịch vụ hạng A, B, C, không dùng làm chuẩn cho phân khúc phổ thông.</p><p>${R.ix ? `Chỉ số giá thuê ${Math.round(R.ix.index)} so với nhóm tương đồng bằng 100 (${R.ix.n} mẫu).` : 'Chưa có mẫu giá căn tương đồng nên chưa so được giá thuê với thị trường.'}</p>`)
+        + sec('So với năm trước và kế hoạch', `<p>${prevF.pct === null ? 'Chưa có số liệu cùng kỳ năm trước để so.' : `Doanh thu ${esc(U.p1(prevF.pct))} so với cùng kỳ năm trước, trên ${prevF.bids.length} toà có đủ dữ liệu.`}</p>` + (bd ? table(['', 'Thực tế', 'Kế hoạch', 'Chênh lệch'], [['Doanh thu', bf.revenue, bd.revenue], ['Chi phí đã ghi', bf.opex, bd.expense]].map(([t, a, b]) => [t, esc(U.tr(a)), b === null ? '–' : esc(U.tr(b)), b === null ? '–' : esc(sg(a - b))])) : '<p>Chưa nhập ngân sách năm.</p>'))
+        + sec('SWOT', `<div class="swot">${Object.entries(swot).map(([t, l]) => `<div><b>${t}</b>${li(l, 'Chưa có ý nào đủ số liệu chứng minh.')}</div>`).join('')}</div>`)
+        + sec('Dự báo 12 tháng tới', table(['Chỉ số', '3 tháng tới, bình quân', '12 tháng tới, bình quân', 'Khoảng 80% ở tháng 12', 'Sai số kiểm tra lùi', 'Tin cậy'], fc.map(q => q.ok ? [esc(q.name), esc(fmt(U.avg(q.out.slice(0, 3).map(o => o.v)), q.unit)), esc(fmt(U.avg(q.out.map(o => o.v)), q.unit)), `${esc(fmt(q.out[11].lo, q.unit))} – ${esc(fmt(q.out[11].hi, q.unit))}`, esc(U.p1(q.win.wape)), esc(q.conf)] : [esc(q.name), `<span class="cell-muted">${esc(q.why)}</span>`, '–', '–', '–', '–'])) + '<p class="bi-note">Giả định số căn không đổi. Chưa đủ 24 tháng nên chưa tính mùa vụ.</p>')
+        + sec('Giải pháp', rs.length ? table(['Giải pháp', 'Số liệu', 'Hiệu quả tối đa', 'Tin cậy'], rs.map(r => [`<b>${esc(r.title)}</b><br>${esc(r.solution)}`, esc(r.evidence), r.profit_up ? `${esc(U.tr(r.profit_up))} một năm` : r.protect ? `Giữ ${esc(U.tr(r.protect))} một năm` : r.cash ? `Thu ${esc(U.tr(r.cash))}` : '–', esc(r.confidence)]), 'wrap') : '<p>Không có chỉ số nào vượt ngưỡng.</p>')
+        + sec('Kế hoạch hành động', act.length ? table(['Việc', 'Phụ trách', 'Hạn', 'Trạng thái'], act.map(r => [esc(r.data.title), esc(r.data.owner), U.dm(r.data.due), { proposed: 'Chờ duyệt', approved: 'Đã duyệt', doing: 'Đang làm', done: 'Đã xong', cancelled: 'Đã huỷ' }[r.data.status]]), 'wrap') : '<p>Chưa có việc nào. Thêm ở trang Khuyến nghị.</p>')
+        + sec('Nguồn dữ liệu', `<ol><li>Số liệu nội bộ: hoá đơn, hợp đồng, chỉ số điện nước, sổ thu chi trên website, lấy ngày ${AG.fmt.date(P.D.today)}.</li><li>World Bank, World Development Indicators, cập nhật ${AG.fmt.date(AG_MARKET.wb.updated)}. <a class="bi-link" href="https://data.worldbank.org/country/viet-nam">data.worldbank.org</a></li>${src.map(i => `<li>${esc(i.org)}, ${esc(i.report)}${i.published ? `, ${AG.fmt.date(i.published)}` : ''}. ${i.status === 'press' ? 'Đọc qua báo: ' : ''}<a class="bi-link" target="_blank" rel="noopener noreferrer" href="${esc(i.url)}">${esc(new URL(i.url).hostname)}</a></li>`).join('')}</ol><p class="bi-note">Truy cập ngày ${AG.fmt.date(AG_MARKET.accessed)}. Số liệu chưa kiểm chứng (nhóm D) không đưa vào báo cáo.</p>`);
+    const ks = U.range(U.addM(R.end, -11), R.end).filter(q => q >= P.keys[0]); BU.line($('c1'), { labels: ks.map(q => `${+q.slice(5)}/${q.slice(2, 4)}`), series: [{ name: 'Doanh thu', color: C.main, values: ks.map(q => P.coverage(q, S.bids) > .999 ? BI.facts(P, S.bids, [q]).revenue : null) }], fmt: BU.vnd, axis: Fin.short });
+}
+function excel() {
+    if (!last) return; const { P, S, x, sc, rs, al, act, fc, it } = last, sub = `${S.name} · ${S.per.label} · lập ngày ${AG.fmt.date(P.D.today)}`, r2 = (v) => v === null || v === undefined ? '' : Math.round(v * 100) / 100, ks = P.keys.filter(k => k <= x.end).slice(-24), sh = (name, cols, rows) => ({ name, lines: [name, sub], cols, rows });
+    const sheets = [sh('Chỉ số', [['Nhóm', 24], ['Mã', 14], ['Chỉ số', 34], ['Giá trị', 18], ['Đơn vị', 10], ['Mục tiêu', 12], ['Ghi chú', 60]], BI.K.map(d => { const q = BI.kpi(x, d.code); return [BI.GROUPS[d.group], d.code, d.vi, r2(q.v), d.unit, q.t ? q.t[0] : '', q.why]; })),
+        sh('Theo tháng', [['Tháng', 12], ['Số toà có hoá đơn', 18], ['Căn có khách', 14, 'num'], ['Căn sẵn có', 12, 'num'], ['Tiền phòng', 16, 'num'], ['Doanh thu', 16, 'num'], ['Đã thu', 16, 'num'], ['Chi phí đã ghi', 16, 'num'], ['NOI', 16], ['Lợi nhuận ròng', 16]], ks.map(k => { const f = BI.facts(P, S.bids, [k]); return [U.mk(k), `${f.cells}/${f.want}`, f.occ, f.avail, f.rent, f.revenue, f.paid, f.opex, f.costOk ? Math.round(f.noi) : 'Chưa đủ dữ liệu', f.costOk ? Math.round(f.net) : 'Chưa đủ dữ liệu']; })),
+        sh('Toà nhà', [['Toà nhà', 22], ['Số căn', 10, 'num'], ['Doanh thu', 16, 'num'], ['Lấp đầy (%)', 12], ['Giá bình quân', 16, 'num'], ['Giữ khách (%)', 14], ['Điểm', 10], ['Đủ dữ liệu (%)', 14], ['Xếp loại', 20]], sc.map(s => [s.name, P.units.get(s.b).length, s.x.f.revenue, r2(BI.kpi(s.x, 'OCC').v), Math.round(BI.kpi(s.x, 'AVG_RENT').v || 0), r2(BI.kpi(s.x, 'RETENTION').v), s.ranked ? Math.round(s.score) : '', Math.round(s.complete), s.grade])),
+        sh('Cảnh báo', [['Mức', 16], ['Toà nhà', 22], ['Cảnh báo', 36], ['Chi tiết', 70]], al.map(a => [a.level === 'bad' ? 'Nghiêm trọng' : 'Cần theo dõi', a.building, a.title, a.text])),
+        sh('Khuyến nghị', [['Việc', 40], ['Vấn đề', 60], ['Số liệu', 60], ['Cách làm', 60], ['Tăng doanh thu / năm', 20, 'num'], ['Tiết kiệm / năm', 18, 'num'], ['Cách tính', 50], ['Tin cậy', 12]], rs.map(r => [r.title, r.problem, r.evidence, r.solution, Math.round(r.revenue_up), Math.round(r.saving), r.how, r.confidence])),
+        sh('Kế hoạch', [['Việc', 40], ['Phụ trách', 20], ['Hạn', 12, 'date'], ['Trạng thái', 14], ['Hiệu quả / năm', 18, 'num'], ['Kết quả', 40]], act.map(r => [r.data.title, r.data.owner, r.data.due, { proposed: 'Chờ duyệt', approved: 'Đã duyệt', doing: 'Đang làm', done: 'Đã xong', cancelled: 'Đã huỷ' }[r.data.status], r.data.profit_up, r.data.result])),
+        sh('Dự báo', [['Chỉ số', 22], ['Tháng', 12], ['Dự báo', 18], ['Thấp', 18], ['Cao', 18], ['Đơn vị', 10], ['Mô hình', 30]], fc.filter(q => q.ok).flatMap(q => q.out.map(o => [q.name, U.mk(o.key), r2(o.v), r2(o.lo), r2(o.hi), q.unit, q.win.name]))),
+        sh('Nguồn thị trường', [['Chỉ tiêu', 40], ['Giá trị', 14], ['Đơn vị', 14], ['Kỳ', 18], ['Khu vực', 20], ['Nguồn', 24], ['Báo cáo', 40], ['Đường dẫn', 70], ['Công bố', 12, 'date'], ['Nhóm', 8]], it.map(i => [i.metric, i.value, i.unit, i.period, i.area, i.org, i.report, i.url, i.published, i.grade]))];
+    ContractDoc.download(Xlsx.build(sheets), `Bao cao quan tri ${S.per.keys[0]}${S.per.keys.length > 1 ? ' den ' + S.per.keys[S.per.keys.length - 1] : ''}.xlsx`); AG.toast('Đã tải báo cáo', 'success');
+}
+$('pdf').onclick = () => print(); $('xls').onclick = excel; BU.start({ render });
+</script>
+</body></html>
