@@ -11,12 +11,22 @@
     powershell -ExecutionPolicy Bypass -File tools\export-master-data.ps1
     powershell -ExecutionPolicy Bypass -File tools\export-master-data.ps1 -Source "D:\MyVibecoding\tailieuthamkhao"
 
+  Ca nam (nhieu thang, thu muc con theo toa/thang): chi doc file *_verify.xlsx va Bill_*.xlsx, giu moi thang tu -Since.
+  Ket qua ghi NGOAI repo (repo cong khai), dung cho tools\migrate-excel-to-postgres.ps1 -Raw:
+    powershell -ExecutionPolicy Bypass -File tools\export-master-data.ps1 -History -Source "D:\...\excel mau"
+
   File script chi dung ky tu ASCII (PowerShell 5.1 doc file khong BOM theo ANSI).
 #>
 param(
   [string]$Source = 'D:\MyVibecoding\tailieuthamkhao',
-  [string]$Output = (Join-Path (Split-Path -Parent $PSScriptRoot) 'assets\master-raw.js')
+  [string]$Output,
+  [switch]$History,
+  [string]$Since = '2026-01'
 )
+if (-not $Output) {
+  $repo = Split-Path -Parent $PSScriptRoot
+  $Output = if ($History) { Join-Path (Split-Path -Parent $repo) 'aghouse_backup\master-raw-history.js' } else { Join-Path $repo 'assets\master-raw.js' }
+}
 
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -91,9 +101,11 @@ function Format-Rows($rows) {
 
 if (-not (Test-Path $Source)) { throw "Khong tim thay thu muc nguon: $Source" }
 
-$files = Get-ChildItem $Source -Filter *.xlsx | Where-Object {
-  $_.Name -notlike '~$*' -and $_.Name -notlike 'AGHouse_*'
-} | Sort-Object Name
+$Source = (Get-Item -LiteralPath $Source).FullName
+$files = Get-ChildItem -LiteralPath $Source -Filter *.xlsx -Recurse:$History | Where-Object {
+  $_.Name -notlike '~$*' -and $_.Name -notlike 'AGHouse_*' -and
+  (-not $History -or (($_.Name -like '*_verify.xlsx' -or $_.Name -like 'Bill_*') -and $_.Directory.Name -ne 'ChuanhoaCSDL'))
+} | Sort-Object FullName
 if (-not $files) { throw "Khong co file .xlsx nao trong $Source" }
 
 $xl = New-Object -ComObject Excel.Application
@@ -120,7 +132,7 @@ try {
         $all = Read-Sheet $ws 5000 60 $null
         $months = @($all | ForEach-Object { [string]$_.c[1] } | Where-Object { $_ -match '^\d{4}-\d{2}$' } | Sort-Object -Unique)
         $latest = if ($months.Count) { $months[-1] } else { '' }
-        $rows = @($all | Where-Object { $_.r -le 5 -or ([string]$_.c[1]) -eq $latest })
+        $rows = @($all | Where-Object { $_.r -le 5 -or ([string]$_.c[1]) -eq $latest -or ($History -and ([string]$_.c[1]) -match '^\d{4}-\d{2}$' -and ([string]$_.c[1]) -ge $Since) })
       } elseif ($name -match '^Ho.+ in') {
         $kind = 'invoice_template'; $rows = Read-Sheet $ws 30 12 $null
       }
@@ -130,7 +142,8 @@ try {
       }
     }
     $wb.Close($false)
-    $fileJson += '{"file":' + (ConvertTo-JsString $f.Name) + ',"modified":"' + $f.LastWriteTime.ToString('s') + '","sheets":[' + ($sheetJson -join ",`n") + ']}'
+    $rel = $f.FullName.Substring($Source.TrimEnd('\').Length + 1).Replace('\', '/')
+    $fileJson += '{"file":' + (ConvertTo-JsString $f.Name) + ',"path":' + (ConvertTo-JsString $rel) + ',"modified":"' + $f.LastWriteTime.ToString('s') + '","sheets":[' + ($sheetJson -join ",`n") + ']}'
   }
 } finally {
   $xl.Quit()

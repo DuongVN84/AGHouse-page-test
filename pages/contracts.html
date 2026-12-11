@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Hợp đồng — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="contracts">
 <div class="page-head">
@@ -42,13 +42,13 @@
     </form>
 </div></div>
 
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/contract-doc.js?v=202612081106"></script>
-<script src="../assets/contract-owner.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/contract-owner.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
 const PER = 20, $ = (id) => document.getElementById(id);
 const NAMES = { active: 'đang hiệu lực', ending_soon: 'sắp hết hạn', ended: 'đã kết thúc', deposit: 'hợp đồng cọc', draft: 'bản nháp' };
@@ -121,11 +121,13 @@ async function pdf(id) {
 }
 async function terminate(id) {
     const c = row(id);
-    if (await AG.confirmAsync(`Kết thúc hợp đồng ${c.code} — ${c.tenant?.name || ''}?\nPhòng sẽ chuyển về trống.`)) act(() => AG.api(`/contracts/${encodeURIComponent(id)}/terminate`, { method: 'POST' }), 'Đã kết thúc hợp đồng');
+    if (await AG.confirmDelete({ title: `Kết thúc hợp đồng ${c.code}?`, items: [`Khách ${c.tenant?.name || '—'} · phòng ${c.room?.code || '—'}`, 'Phòng chuyển về trống'], note: 'Không thể mở lại hợp đồng trên website sau khi kết thúc.', ok: 'Kết thúc' })) act(() => AG.api(`/contracts/${encodeURIComponent(id)}/terminate`, { method: 'POST' }), 'Đã kết thúc hợp đồng');
 }
 async function cancelDoc(id) {
     const c = row(id);
-    if (await AG.confirmAsync(c.kind === 'draft' ? 'Xoá bản nháp này?' : `Huỷ hợp đồng cọc ${c.code}?\nPhòng sẽ chuyển về trống. Việc hoàn hay giữ tiền cọc cần ghi riêng ở Thu chi.`))
+    const who = [c.tenant?.name && 'Khách ' + c.tenant.name, c.room && 'phòng ' + c.room.code].filter(Boolean).join(' · ');
+    if (await AG.confirmDelete(c.kind === 'draft' ? { what: `bản nháp ${c.code || '(chưa có số)'}`, items: [who] }
+        : { title: `Huỷ hợp đồng cọc ${c.code}?`, items: [who, 'Tiền cọc ' + AG.fmt.vnd(c.deposit), 'Phòng chuyển về trống', 'Việc hoàn hay giữ tiền cọc cần ghi riêng ở Thu chi'], note: 'Không thể mở lại trên website sau khi huỷ.', ok: 'Huỷ cọc' }))
         act(() => AG.api(`/contract-docs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }), c.kind === 'draft' ? 'Đã xoá bản nháp' : 'Đã huỷ hợp đồng cọc');
 }
 let renewId = null;
@@ -141,7 +143,11 @@ function renew(id) {
 }
 $('renewForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    act(async () => { await AG.api(`/contracts/${encodeURIComponent(renewId)}/renew`, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); AG.closeModal('renewModal'); }, 'Đã gia hạn hợp đồng');
+    const cid = renewId;
+    act(async () => {
+        await AG.api(`/contracts/${encodeURIComponent(cid)}/renew`, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); AG.closeModal('renewModal');
+        await AG.offerRecalc({ contract_id: cid }, ['rent'], 'Gia hạn hợp đồng với giá thuê mới');
+    }, 'Đã gia hạn hợp đồng');
 });
 document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => { tab = t.dataset.tab; history.replaceState(null, '', '?tab=' + tab); load(); }));
 let timer; $('searchInput').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });

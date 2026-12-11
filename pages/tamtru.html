@@ -1,70 +1,134 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Tạm trú — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
-</head><body data-active="tamtru">
+</head><body data-active="tenants" data-sub="tamtru">
 <div class="page-head">
-    <div><h1>Tạm trú</h1>
-    <div class="sub">Khai trên VNeID trong 3 ngày từ khi khách vào. Người sắp hết hạn ở trên cùng.</div></div>
+    <div><h1>Tạm trú</h1><div class="sub">Khai trên VNeID trong 3 ngày từ khi khách vào. Người sắp hết hạn ở trên cùng.</div></div>
+    <div class="page-head__actions"><a href="tenants.html" class="btn btn--ghost">Danh sách khách</a></div>
 </div>
 <div class="table-wrap">
     <div class="table-toolbar">
         <div class="tabs">
-            <button class="tab is-on" data-tab="pending">Chưa đăng ký <span class="tab__count" id="cntPending">0</span></button>
-            <button class="tab" data-tab="remove">Cần xoá <span class="tab__count" id="cntRemove">0</span></button>
-            <button class="tab" data-tab="done">Đã đăng ký <span class="tab__count" id="cntDone">0</span></button>
+            <button class="tab" data-tab="pending">Chưa đăng ký <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="remove">Cần xoá <span class="tab__count">0</span></button>
+            <button class="tab" data-tab="done">Đã đăng ký <span class="tab__count">0</span></button>
         </div>
-        <div class="search-mini"><input type="text" placeholder="Tên, SĐT hoặc phòng"/></div>
+        <select class="field__select filter-select" id="bld" aria-label="Lọc theo toà nhà"><option value="">Tất cả toà nhà</option></select>
+        <div class="search-mini" style="margin-left:0"><input type="search" id="searchInput" aria-label="Tìm khách" placeholder="Tên, số điện thoại hoặc phòng"/></div>
     </div>
     <table class="data">
-        <thead><tr><th>Khách</th><th>SĐT</th><th>Phòng</th><th>Ngày vào</th><th>Số ngày</th><th></th></tr></thead>
+        <thead><tr><th>Khách thuê</th><th>Số điện thoại</th><th>Phòng</th><th id="th1">Ngày vào</th><th id="th2">Hạn khai</th><th></th></tr></thead>
         <tbody id="tbody"><tr><td colspan="6" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
     </table>
+    <div class="pagination"><span id="pgInfo"></span><div class="pagination__nav" id="pgNav"></div></div>
 </div>
-<div class="info-banner" style="margin-top:14px">
-    💡 Khách tự khai thì bấm <strong>"Khách tự khai"</strong> (icon 📱) để chép sẵn hướng dẫn và mã Zalo của khách.
-</div>
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<p class="field__hint" style="margin-top:12px">Khách tự khai thì bấm "Khách tự khai" để chép sẵn hướng dẫn và mở Zalo của khách. Người mới vào tự hiện ở đây khi có hợp đồng.</p>
+
+<div class="modal" id="doneModal"><div class="modal__dialog" style="max-width:460px">
+    <div class="modal__head"><h3>Đánh dấu đã đăng ký</h3><button type="button" class="modal__close" aria-label="Đóng" onclick="AG.closeModal('doneModal')">×</button></div>
+    <form id="doneForm">
+        <p class="cell-muted" id="doneInfo" style="margin-bottom:12px"></p>
+        <div class="form-grid form-grid--2">
+            <label class="field"><span class="field__label">Người khai</span><select name="submitted_by" class="field__select"><option value="manager">Quản lý</option><option value="tenant">Khách tự khai</option></select></label>
+            <label class="field"><span class="field__label">Hình thức</span><select name="submission_method" class="field__select"><option value="vneid">VNeID</option><option value="paper">Hồ sơ giấy</option><option value="zalo">Qua Zalo</option></select></label>
+            <label class="field" style="grid-column:1/-1"><span class="field__label">Tạm trú đến ngày</span><input type="date" name="expires_at" class="field__input"/><span class="field__hint">Bỏ trống nếu chưa rõ. Mặc định theo ngày hết hợp đồng.</span></label>
+        </div>
+        <div class="form-actions"><button type="button" class="btn btn--ghost" onclick="AG.closeModal('doneModal')">Huỷ</button><button class="btn btn--primary">Đã đăng ký</button></div>
+    </form>
+</div></div>
+<div class="modal" id="infoModal"><div class="modal__dialog" style="max-width:560px">
+    <div class="modal__head"><h3 id="infoTitle">Thông tin để khai</h3><button type="button" class="modal__close" aria-label="Đóng" onclick="AG.closeModal('infoModal')">×</button></div>
+    <div class="field-table"><table id="infoTable"></table></div>
+    <div class="form-actions"><button type="button" class="btn btn--primary" id="copyBtn">Chép thông tin</button></div>
+</div></div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
-let currentTab = 'pending';
-async function load(tab) {
-    currentTab = tab;
-    document.querySelectorAll('.tab[data-tab]').forEach(t => t.classList.toggle('is-on', t.dataset.tab === tab));
-    const { data } = await AG.api('/tamtru?tab=' + tab);
-    const rows = data.data || data;
-    document.getElementById('cnt' + {pending:'Pending', remove:'Remove', done:'Done'}[tab]).textContent = rows.length;
-    document.getElementById('tbody').innerHTML = rows.length ? rows.map(r => {
-        const days = Math.floor((Date.now() - new Date(r.created_at || r.tenant?.created_at || Date.now())) / 86400000);
-        const warn = days >= 3 ? 'pill--red' : 'pill--amber';
-        return `<tr>
-            <td class="cell-strong">${AG.esc(r.tenant?.name || '—')}</td>
-            <td>${AG.esc(r.tenant?.phone || '—')}</td>
-            <td>${AG.esc(r.contract?.room?.building?.name || '')}/${AG.esc(r.contract?.room?.code || '—')}</td>
-            <td>${AG.fmt.date(r.contract?.start_date || r.created_at)}</td>
-            <td><span class="pill ${warn}">${days} ngày</span></td>
-            <td><div class="row-act">
-                ${tab === 'pending' ? `<button onclick="markDone('${AG.esc(r.id)}')" title="Đã khai">✓</button>` : ''}
-                ${tab === 'pending' ? `<button onclick="selfDeclare('${AG.esc(r.id)}')" title="Khách tự khai">📱</button>` : ''}
-                ${tab === 'remove' ? `<button onclick="markRemoved('${AG.esc(r.id)}')" title="Đã xoá">✓</button>` : ''}
-            </div></td>
-        </tr>`;
-    }).join('') : `<tr><td colspan="6"><div class="empty-state">
-        <div style="font-size:48px">✓</div>
-        <div class="empty-state__title">Không còn ai ${ {'pending':'chưa khai tạm trú','remove':'cần xoá tạm trú','done':'đã đăng ký'}[tab] }.</div>
-    </div></td></tr>`;
+const $ = (id) => document.getElementById(id), canEdit = MockDB.can('tamtru', 'edit') && MockDB.can('tamtru', 'create');
+const EMPTY = { pending: 'Không còn ai chưa khai tạm trú.', remove: 'Không còn ai cần xoá tạm trú.', done: 'Chưa có ai đăng ký tạm trú.' };
+let tab = EMPTY[AG.qs('tab')] ? AG.qs('tab') : 'pending', rows = [], page = 1, seq = 0, doneId = null;
+const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+const left = (d) => Math.round((new Date(d + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
+
+async function load(keep) {
+    const n = ++seq;
+    try {
+        const { data } = await AG.api('/tamtru?' + new URLSearchParams({ tab, building_id: $('bld').value, search: $('searchInput').value }));
+        if (n !== seq) return; // đã có lượt tải mới hơn
+        rows = data.data; if (keep !== true) page = 1;
+        document.querySelectorAll('.tab[data-tab]').forEach(t => { t.classList.toggle('is-on', t.dataset.tab === tab); t.querySelector('.tab__count').textContent = data.counts[t.dataset.tab]; });
+        $('th1').textContent = tab === 'remove' ? 'Hết hợp đồng' : 'Ngày vào'; $('th2').textContent = { pending: 'Hạn khai', remove: 'Trạng thái', done: 'Tạm trú đến' }[tab];
+        render();
+    } catch (err) { $('tbody').innerHTML = `<tr><td colspan="6"><div class="empty-state">${AG.esc(err.error?.message || 'Lỗi tải danh sách')}</div></td></tr>`; }
 }
-async function markDone(id) { await AG.api(`/tamtru/${id}/done`, { method: 'POST' }); AG.toast('Đã đánh dấu', 'success'); load(currentTab); }
-async function markRemoved(id) { await AG.api(`/tamtru/${id}/remove`, { method: 'POST' }); AG.toast('Đã xoá', 'success'); load(currentTab); }
-function selfDeclare(id) {
-    navigator.clipboard.writeText('https://zalo.me/aghouse/tamtru/' + id);
-    AG.toast('Đã copy link Zalo', 'success');
+function when(r) {
+    if (tab === 'remove') return '<span class="pill pill--red">Khách đã rời đi</span>';
+    const d = tab === 'done' ? r.expires_at : r.deadline; if (!d) return '—';
+    const n = left(d), [txt, cls] = n < 0 ? [`${tab === 'done' ? 'Hết hạn' : 'Quá'} ${-n} ngày`, 'red'] : n === 0 ? ['Hôm nay', 'red'] : [`Còn ${n} ngày`, n <= (tab === 'done' ? 30 : 3) ? 'amber' : 'green'];
+    return `${AG.fmt.date(d)} <span class="pill pill--${cls}">${txt}</span>`;
 }
-document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => load(t.dataset.tab)));
-load('pending');
+function render() {
+    const list = AG.pager(rows, page, 20, 'khách', p => { page = p; render(); });
+    $('tbody').innerHTML = list.length ? list.map(r => {
+        const b = (act, t, cls = 'btn--ghost') => `<button type="button" class="btn btn--sm ${cls}" data-act="${act}" data-id="${AG.esc(r.id)}">${t}</button>`;
+        return `<tr><td class="cell-strong">${AG.esc(r.tenant.name)}</td><td>${r.tenant.phone ? `<a href="tel:${AG.esc(r.tenant.phone)}">${AG.esc(r.tenant.phone)}</a>` : '—'}</td>
+            <td>${r.room ? AG.esc(`${r.room.building?.name || ''} / ${r.room.code}`) : '—'}</td><td>${AG.fmt.date(tab === 'remove' ? r.contract?.end_date : r.contract?.start_date)}</td><td>${when(r)}</td>
+            <td><div class="btn-row">${b('info', 'Thông tin')}${tab === 'pending' ? b('self', 'Khách tự khai') + (canEdit ? b('done', 'Đã đăng ký', 'btn--primary') : '') : ''}${tab === 'done' && canEdit ? b('done', 'Gia hạn') : ''}${tab === 'remove' && canEdit ? b('remove', 'Đã xoá', 'btn--primary') : ''}</div></td></tr>`;
+    }).join('') : `<tr><td colspan="6"><div class="empty-state"><div style="font-size:48px">✓</div><div class="empty-state__title">${$('searchInput').value.trim() || $('bld').value ? 'Không có khách phù hợp' : EMPTY[tab]}</div></div></td></tr>`;
+}
+async function copy(text, ok) { try { await navigator.clipboard.writeText(text); AG.toast(ok, 'success'); } catch { window.prompt('Trình duyệt không cho chép tự động. Hãy chép nội dung này:', text); } }
+const address = (r) => [r.room && 'Phòng ' + r.room.code, r.room?.building?.address || r.room?.building?.name].filter(Boolean).join(', ');
+
+const ACT = {
+    async info(r) {
+        const { data: D } = await AG.api('/tamtru/' + encodeURIComponent(r.id)), t = D.tenant;
+        const L = [['Họ tên', t.name], ['Ngày sinh', t.dob && AG.fmt.date(t.dob)], ['Giới tính', { male: 'Nam', female: 'Nữ', other: 'Khác' }[t.gender]],
+            ...(t.is_foreigner ? [['Số hộ chiếu', t.passport_no], ['Visa', [t.visa_type, t.visa_expire && AG.fmt.date(t.visa_expire)].filter(Boolean).join(' · ')]] : [['Số căn cước', t.cccd]]),
+            ['Số điện thoại', t.phone], ['Địa chỉ thường trú', t.current_address], ['Nơi tạm trú', address(D)], ['Chủ cơ sở', D.owner?.name],
+            ['Thời hạn', D.contract ? `${AG.fmt.date(D.contract.start_date)} – ${AG.fmt.date(D.contract.end_date)}` : ''], ['Nội dung', tab === 'remove' ? 'Xoá đăng ký tạm trú' : 'Đăng ký tạm trú']];
+        $('infoTitle').textContent = 'Thông tin để khai: ' + t.name;
+        $('infoTable').innerHTML = L.map(([k, v]) => `<tr><th>${k}</th><td>${AG.esc(v) || '<span class="pill pill--amber">Còn thiếu</span>'}</td></tr>`).join('');
+        $('copyBtn').onclick = () => copy(L.filter(x => x[1]).map(x => x.join(': ')).join('\n'), 'Đã chép thông tin');
+        AG.openModal('infoModal');
+    },
+    async self(r) {
+        // Mở Zalo ngay trong lượt bấm, nếu không trình duyệt sẽ chặn cửa sổ
+        const phone = String(r.tenant.phone || '').replace(/\D/g, '');
+        const text = `Chào ${r.tenant.name}, bạn vui lòng khai tạm trú trên ứng dụng VNeID trước ngày ${AG.fmt.date(r.deadline)}:\n1. Mở VNeID, chọn Thủ tục hành chính > Đăng ký tạm trú.\n2. Nơi tạm trú: ${address(r)}.\n3. Thời hạn: ${AG.fmt.date(r.contract.start_date)} – ${AG.fmt.date(r.contract.end_date)}.\n4. Đính kèm ảnh hợp đồng thuê rồi gửi hồ sơ.\nKhai xong bạn nhắn lại giúp mình nhé. Cảm ơn bạn!`;
+        const done = copy(text, phone ? 'Đã chép hướng dẫn — dán vào Zalo của khách' : 'Đã chép hướng dẫn. Khách chưa có số điện thoại nên không mở được Zalo.');
+        if (phone) window.open('https://zalo.me/' + phone, '_blank', 'noopener');
+        await done;
+    },
+    async done(r) {
+        const f = $('doneForm').elements; doneId = r.id; $('doneForm').reset();
+        if (r.submitted_by) f.submitted_by.value = r.submitted_by; if (r.submission_method) f.submission_method.value = r.submission_method;
+        f.expires_at.min = today; f.expires_at.value = r.contract?.end_date >= today ? r.contract.end_date : '';
+        $('doneInfo').textContent = [r.tenant.name, address(r)].join(' · '); AG.openModal('doneModal');
+    },
+    async remove(r) {
+        if (!await AG.confirmDelete({ title: `Xác nhận đã xoá tạm trú của ${r.tenant.name}?`, text: 'Chỉ xác nhận khi đã xoá xong trên VNeID hoặc với công an phường. Website không tự gửi yêu cầu xoá.', note: 'Khách sẽ không còn trong danh sách Cần xoá.', ok: 'Đã xoá' })) return;
+        await AG.api(`/tamtru/${encodeURIComponent(r.id)}/remove`, { method: 'POST' }); AG.toast('Đã ghi nhận xoá tạm trú', 'success'); load(true);
+    },
+};
+$('tbody').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'), r = b && rows.find(x => String(x.id) === b.dataset.id);
+    if (r) ACT[b.dataset.act](r).catch(err => AG.toast(err.error?.message || err.message || 'Lỗi', 'error'));
+});
+$('doneForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await AG.api(`/tamtru/${encodeURIComponent(doneId)}/done`, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); AG.closeModal('doneModal'); AG.toast('Đã ghi nhận đăng ký tạm trú', 'success'); load(true); }
+    catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
+});
+document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => { tab = t.dataset.tab; history.replaceState(null, '', '?tab=' + tab); load(); }));
+$('bld').addEventListener('change', load);
+let timer; $('searchInput').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+AG.api('/buildings').then(({ data }) => $('bld').insertAdjacentHTML('beforeend', data.data.map(b => `<option value="${AG.esc(b.id)}">${AG.esc(b.name)}</option>`).join(''))).catch(() => {});
+load();
 </script>
 </body></html>

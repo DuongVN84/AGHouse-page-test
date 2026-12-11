@@ -4,85 +4,315 @@
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Tổng quan — AG^House.vn</title>
-    <link rel="stylesheet" href="assets/styles.css?v=202612081106"/>
+    <link rel="stylesheet" href="assets/styles.css?v=202612111121"/>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml"/>
 </head>
 <body data-active="dashboard">
 
-<div class="page-head">
-    <div class="page-head__left">
-        <h1 id="greeting">Chào buổi sáng</h1>
-        <div class="sub" id="todayLabel">—</div>
-    </div>
-</div>
-
-<div class="kpi-grid" id="kpiGrid">
-    <div class="kpi-card"><div class="kpi-label">Số toà</div><div class="kpi-value" data-kpi="buildings">—</div></div>
-    <div class="kpi-card"><div class="kpi-label">Số phòng</div><div class="kpi-value" data-kpi="rooms">—</div></div>
-    <div class="kpi-card"><div class="kpi-label">Lấp đầy %</div><div class="kpi-value" data-kpi="occupancy_rate">—</div></div>
-    <div class="kpi-card"><div class="kpi-label">DT tháng (M)</div><div class="kpi-value" data-kpi="revenue_month">—</div></div>
-    <div class="kpi-card"><div class="kpi-label">Đã thu (M)</div><div class="kpi-value" data-kpi="collected_month">—</div></div>
-    <div class="kpi-card"><div class="kpi-label">HĐ chưa thu</div><div class="kpi-value" data-kpi="unpaid_invoices">—</div></div>
-</div>
-
-<div class="grid">
-    <div class="card card--main">
-        <h3 class="card__sideTitle">📈 Doanh thu tháng</h3>
-        <div id="revBars" style="margin-top:16px"></div>
-    </div>
-    <div class="card card--side">
-        <h3 class="card__sideTitle">⚡ Cần làm hôm nay</h3>
-        <ul id="todoList" class="quick-list"><li class="quick-item">Đang tải...</li></ul>
-    </div>
-</div>
-
-<script src="assets/master-raw.js?v=202612081106"></script>
-<script src="assets/master-import.js?v=202612081106"></script>
-<script src="assets/mock-db.js?v=202612081106"></script>
-<script src="assets/aghouse.js?v=202612081106"></script>
-<script src="assets/layout.js?v=202612081106"></script>
-<script>
-(async () => {
-    const h = new Date().getHours();
-    const g = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
-    document.getElementById('greeting').textContent = `${g}, ${MockDB.currentUser()?.name || 'anh chị'}`;
-    const d = new Date();
-    document.getElementById('todayLabel').textContent =
-        ['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'][d.getDay()] +
-        `, ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
-
-    const { data } = await AG.api('/dashboard/overview');
-    document.querySelectorAll('[data-kpi]').forEach(el => {
-        const k = el.dataset.kpi; let v = data[k];
-        if (k === 'revenue_month' || k === 'collected_month') v = (v/1000000).toFixed(1) + ' M';
-        else if (k === 'occupancy_rate') v = v + '%';
-        el.textContent = v;
-    });
-    document.getElementById('todoList').innerHTML = `
-        ${data.import_issues ? `<li class="quick-item"><a href="pages/import-report.html">📥 Dữ liệu Excel: ${data.import_issues.error} lỗi, ${data.import_issues.warning} cảnh báo cần kiểm tra →</a></li>` : ''}
-        <li class="quick-item">⚠️ ${data.contracts_ending_soon} hợp đồng sắp hết hạn (30 ngày)</li>
-        ${data.contracts_overdue ? `<li class="quick-item"><a href="pages/contracts.html">⏰ ${data.contracts_overdue} hợp đồng đã quá hạn nhưng chưa gia hạn →</a></li>` : ''}
-        <li class="quick-item">🆔 ${data.tamtru_overdue} khách chưa khai tạm trú</li>
-        <li class="quick-item">🧾 ${data.unpaid_invoices} hoá đơn chưa thu</li>
-        <li class="quick-item">💰 Nợ chưa thu: ${AG.fmt.vnd(data.outstanding)}</li>
-    `;
-
-    // Chart doanh thu 6 tháng — tổng tiền hoá đơn theo tháng (triệu ₫)
-    const { data: rev } = await AG.api('/dashboard/revenue?months=6');
-    const months = rev.map(r => ({ label: `T${r.month}`, val: r.total / 1000000, paid: r.paid / 1000000 }));
-    const max = Math.max(1, ...months.map(m => m.val));
-    document.getElementById('revBars').innerHTML = `
-        <div style="display:flex;align-items:flex-end;gap:12px;height:200px">
-            ${months.map(m => `
-                <div style="flex:1;text-align:center" title="Tổng ${m.val.toFixed(1)}M · Đã thu ${m.paid.toFixed(1)}M">
-                    <div style="height:${Math.max(2, (m.val/max)*160)}px;background:${m.val ? 'linear-gradient(180deg,var(--brand-blue),var(--brand-pink))' : 'var(--border-soft)'};border-radius:8px 8px 0 0"></div>
-                    <div style="font-size:11px;color:var(--text-500);margin-top:4px">${m.label}</div>
-                    <div style="font-size:12px;font-weight:600;color:var(--brand-blue-dark)">${m.val.toFixed(1)}M</div>
-                </div>
-            `).join('')}
+<!-- 1. Dải đầu trang: tiêu đề + bộ lọc + 5 chỉ số chính -->
+<section class="dash-hero" aria-labelledby="dashTitle">
+    <div class="dash-hero__head">
+        <div>
+            <h1 class="dash-hero__title" id="dashTitle">Tổng quan vận hành</h1>
+            <div class="dash-hero__sub" id="dashSub">Đang tải số liệu…</div>
         </div>
-    `;
-})();
+        <div class="dash-hero__filters">
+            <label class="sr-only" for="fMonth">Kỳ</label>
+            <select id="fMonth" aria-label="Kỳ số liệu"></select>
+            <label class="sr-only" for="fBld">Toà nhà</label>
+            <select id="fBld" aria-label="Toà nhà"><option value="">Tất cả toà nhà</option></select>
+        </div>
+    </div>
+    <div class="dash-kpis" id="kpis"></div>
+</section>
+
+<!-- 2. Xu hướng · cơ cấu · tình hình thu -->
+<div class="dash-grid dash-grid--3">
+    <div class="dash-card">
+        <div class="dash-card__head"><h3 class="dash-card__title">Doanh thu và thực thu 12 tháng</h3><span class="dash-card__note">triệu ₫</span></div>
+        <div class="legend-row"><span><i style="background:var(--c1)"></i>Doanh thu (tổng hoá đơn)</span><span><i class="is-line" style="background:var(--c2)"></i>Đã thu</span></div>
+        <div class="line-chart" id="trend"></div>
+        <details class="dash-data"><summary>Xem bảng số liệu</summary><div class="perf-wrap" id="trendTable"></div></details>
+    </div>
+    <div class="dash-card">
+        <div class="dash-card__head"><h3 class="dash-card__title">Cơ cấu doanh thu</h3><span class="dash-card__note" id="mixNote"></span></div>
+        <div id="mix"></div>
+    </div>
+    <div class="dash-card">
+        <div class="dash-card__head"><h3 class="dash-card__title">Tình hình thu tiền</h3><a href="pages/invoices.html" data-can="invoices:view">Hoá đơn →</a></div>
+        <div id="collect"></div>
+    </div>
+</div>
+
+<!-- 3. So sánh giữa các toà -->
+<div class="dash-grid dash-grid--2">
+    <div class="dash-card">
+        <div class="dash-card__head"><h3 class="dash-card__title">Doanh thu theo toà</h3><span class="dash-card__note">cao → thấp</span></div>
+        <div class="legend-row"><span><i style="background:var(--c1)"></i>Đã thu</span><span><i style="background:var(--c-rest)"></i>Chưa thu</span></div>
+        <div class="hbars" id="bldRev"></div>
+    </div>
+    <div class="dash-card">
+        <div class="dash-card__head"><h3 class="dash-card__title">Tỷ lệ lấp đầy theo toà</h3><span class="dash-card__note">thấp → cao</span></div>
+        <div class="legend-row"><span><i style="background:var(--c1)"></i>Phòng đang thuê</span><span><i style="background:var(--slate-100);box-shadow:inset 0 0 0 1px var(--slate-200)"></i>Phòng trống</span></div>
+        <div class="hbars" id="bldOcc"></div>
+    </div>
+</div>
+
+<!-- 4. Bảng hiệu quả + việc cần làm -->
+<div class="dash-grid dash-grid--side">
+    <div class="dash-card">
+        <div class="dash-card__head"><h3 class="dash-card__title">Hiệu quả theo toà nhà</h3><span class="dash-card__note" id="perfNote"></span></div>
+        <div class="perf-wrap" id="perf"></div>
+    </div>
+    <div class="dash-card">
+        <div class="dash-card__head"><h3 class="dash-card__title">Cần làm hôm nay</h3></div>
+        <ul id="todoList" class="quick-list" style="margin-top:8px"><li class="quick-item">Đang tải...</li></ul>
+    </div>
+</div>
+
+<div class="chart-tip" id="tip" role="status" aria-live="polite"></div>
+
+<script src="assets/master-raw.js?v=202612111121"></script>
+<script src="assets/master-import.js?v=202612111121"></script>
+<script src="assets/mock-db.js?v=202612111121"></script>
+<script src="assets/aghouse.js?v=202612111121"></script>
+<script src="assets/layout.js?v=202612111121"></script>
+<script>
+/* ---------- Định dạng ---------- */
+const esc = AG.esc, vnd = AG.fmt.vnd;
+const nf1 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+// Tiền rút gọn: 1,2 tỷ · 412,5 tr · 850 N
+function short(v) {
+    if (v === null || v === undefined || isNaN(v)) return '—';
+    const a = Math.abs(v);
+    return a >= 1e9 ? nf1.format(v / 1e9) + ' tỷ' : a >= 1e6 ? nf1.format(v / 1e6) + ' tr' : a >= 1e3 ? nf1.format(v / 1e3) + ' N' : nf1.format(v);
+}
+const pct = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
+// Thay đổi so với tháng trước. good: chiều tăng là tốt (true) hay xấu (false)
+function delta(cur, prev, { points = false, good = true } = {}) {
+    if (cur === null || prev === null || cur === undefined || prev === undefined) return '<span class="delta delta--flat">chưa có tháng trước</span>';
+    if (!points && !prev) return '<span class="delta delta--flat">tháng trước = 0</span>';
+    const d = points ? Math.round((cur - prev) * 10) / 10 : Math.round((cur - prev) * 1000 / Math.abs(prev)) / 10;
+    if (!d) return '<span class="delta delta--flat">● 0' + (points ? ' điểm' : '%') + '</span> so tháng trước';
+    const up = d > 0, cls = up === good ? 'up' : 'down';
+    return `<span class="delta delta--${cls}">${up ? '▲' : '▼'} ${nf1.format(Math.abs(d))}${points ? ' điểm' : '%'}</span> so T trước`;
+}
+
+/* ---------- Đồ hoạ nhỏ (SVG, không thư viện) ---------- */
+function spark(values, color) {
+    const W = 84, H = 34, pts = values.map((v, i) => [i, v]).filter(p => p[1] !== null && p[1] !== undefined);
+    if (pts.length < 3) return '';   // 2 điểm chưa đủ thành xu hướng
+    const vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const x = i => 2 + i * (W - 6) / (values.length - 1), y = v => H - 4 - (v - lo) * (H - 8) / span;
+    const d = pts.map((p, k) => (k ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(' ');
+    const last = pts[pts.length - 1];
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="3" fill="${color}" stroke="#fff" stroke-width="1.5"/></svg>`;
+}
+function ring(p) {
+    const r = 17, C = 2 * Math.PI * r, v = Math.max(0, Math.min(100, p || 0));
+    return `<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="${r}" fill="none" stroke="var(--slate-100)" stroke-width="6"/>
+        <circle cx="23" cy="23" r="${r}" fill="none" stroke="var(--c1)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * v / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 23 23)"/>
+        <text x="23" y="27" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--teal-900)">${p === null ? '—' : Math.round(v) + '%'}</text></svg>`;
+}
+function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+
+/* ---------- Tooltip dùng chung ---------- */
+const tip = document.getElementById('tip');
+function showTip(html, ev) {
+    tip.innerHTML = html; tip.classList.add('show');
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = ev.clientX + 14, y = ev.clientY - h - 10;
+    if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+    if (y < 8) y = ev.clientY + 16;
+    tip.style.position = 'fixed'; tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const hideTip = () => tip.classList.remove('show');
+addEventListener('scroll', hideTip, { passive: true });
+const tipRow = (color, label, value) => `<div><i style="background:${color}"></i>${esc(label)}<span>${value}</span></div>`;
+
+/* ---------- 1. KPI ---------- */
+function renderKpis(S) {
+    const c = S.cur, p = S.prev, M = S.months, open = S.status.filter(s => s.key !== 'paid');
+    const unpaidN = open.reduce((s, x) => s + x.count, 0), rate = pct(c.collected, c.revenue);
+    const tiles = [
+        { label: 'Doanh thu kỳ', value: short(c.revenue), title: vnd(c.revenue), viz: spark(M.map(m => m.invoices ? m.revenue : null), 'var(--c1)'),
+          sub: delta(c.invoices ? c.revenue : null, p.invoices ? p.revenue : null) },
+        { label: 'Đã thu', value: short(c.collected), title: vnd(c.collected), viz: ring(rate),
+          sub: rate === null ? 'chưa có hoá đơn' : `tỷ lệ thu <b>${nf1.format(rate)}%</b>` },
+        { label: 'Tỷ lệ lấp đầy', value: c.rate === null ? '—' : nf1.format(c.rate) + '%', title: `${c.occupied ?? '—'} / ${c.rooms} phòng`,
+          viz: spark(M.map(m => m.rate), 'var(--c1)'), sub: delta(c.rate, p.rate, { points: true }) },
+        { label: 'Công nợ', value: short(c.debt), title: vnd(c.debt), viz: spark(M.map(m => m.invoices ? m.debt : null), 'var(--c2)'),
+          sub: unpaidN ? `<b>${unpaidN}</b> hoá đơn chưa thu đủ` : '<span class="delta delta--up">✓ đã thu đủ</span>' },
+        S.finance
+            ? { label: 'Lợi nhuận (thu − chi)', value: short(c.profit), title: `Thu ${vnd(c.income)} − Chi ${vnd(c.expense)}`, viz: spark(M.map(m => m.invoices || m.entries ? m.profit : null), 'var(--c3)'),
+                sub: c.expense_count ? `chi ${short(c.expense)} · ${c.expense_count} phiếu` : '<span class="delta delta--down">⚠ chưa có phiếu chi</span>' }
+            : { label: 'Phòng đang thuê', value: `${c.occupied ?? '—'}<small style="font-size:14px;color:var(--text-500)"> / ${c.rooms}</small>`, title: 'Số phòng đang có khách', viz: '',
+                sub: `${Math.max(0, c.rooms - (c.occupied || 0))} phòng trống` },
+    ];
+    document.getElementById('kpis').innerHTML = tiles.map(t => `
+        <div class="dash-kpi" title="${esc(t.title)}">
+            <div class="dash-kpi__label">${t.label}</div>
+            <div class="dash-kpi__value">${t.value}</div>
+            <div class="dash-kpi__viz">${t.viz}</div>
+            <div class="dash-kpi__delta">${t.sub}</div>
+        </div>`).join('');
+}
+
+/* ---------- 2a. Xu hướng 12 tháng ---------- */
+function renderTrend(S) {
+    const M = S.months, n = M.length, W = 640, H = 230, P = { l: 44, r: 14, t: 12, b: 26 };
+    const rev = M.map(m => m.invoices ? m.revenue / 1e6 : null), col = M.map(m => m.invoices ? m.collected / 1e6 : null);
+    const vals = [...rev, ...col].filter(v => v !== null);
+    const el = document.getElementById('trend');
+    if (!vals.length) { el.innerHTML = '<div class="dash-empty">Chưa có hoá đơn trong 12 tháng này</div>'; return; }
+    const max = niceMax(Math.max(1, ...vals)), x = i => P.l + i * (W - P.l - P.r) / (n - 1), y = v => P.t + (H - P.t - P.b) * (1 - v / max);
+    const segs = (arr) => { const out = []; let cur = []; arr.forEach((v, i) => { if (v === null) { if (cur.length) out.push(cur); cur = []; } else cur.push([i, v]); }); if (cur.length) out.push(cur); return out; };
+    const line = (s) => s.map((p, k) => (k ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(' ');
+    const area = segs(rev).map(s => line(s) + ` L${x(s[s.length - 1][0]).toFixed(1)} ${y(0)} L${x(s[0][0]).toFixed(1)} ${y(0)} Z`).join(' ');
+    const ticks = [0, .25, .5, .75, 1].map(f => f * max);
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Doanh thu và đã thu 12 tháng">
+        ${ticks.map(t => `<line class="grid-l" x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${P.l - 6}" y="${y(t) + 3.5}" text-anchor="end">${nf1.format(t)}</text>`).join('')}
+        ${M.map((m, i) => `<text class="ax" x="${x(i)}" y="${H - 6}" text-anchor="middle" ${i === n - 1 ? 'font-weight="800" fill="var(--teal-900)"' : ''}>${esc(m.label.split('/')[0])}</text>`).join('')}
+        <path d="${area}" fill="var(--c1)" opacity=".14"/>
+        ${segs(rev).map(s => `<path d="${line(s)}" fill="none" stroke="var(--c1)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
+        ${segs(col).map(s => `<path d="${line(s)}" fill="none" stroke="var(--c2)" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
+        <line id="tx" y1="${P.t}" y2="${H - P.b}" stroke="var(--slate-400)" stroke-width="1" visibility="hidden"/>
+        <circle id="td1" r="4.5" fill="var(--c1)" stroke="#fff" stroke-width="2" visibility="hidden"/>
+        <circle id="td2" r="4.5" fill="var(--c2)" stroke="#fff" stroke-width="2" visibility="hidden"/>
+        <rect id="thit" x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}" fill="transparent"/>
+    </svg>`;
+    const svg = el.querySelector('svg'), hit = svg.querySelector('#thit');
+    const show = (ev) => {
+        const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+        const i = Math.max(0, Math.min(n - 1, Math.round((sx - P.l) * (n - 1) / (W - P.l - P.r)))), m = M[i];
+        const set = (id, v) => { const c = svg.querySelector(id); if (v === null) c.setAttribute('visibility', 'hidden'); else { c.setAttribute('cx', x(i)); c.setAttribute('cy', y(v)); c.setAttribute('visibility', 'visible'); } };
+        const tx = svg.querySelector('#tx'); tx.setAttribute('x1', x(i)); tx.setAttribute('x2', x(i)); tx.setAttribute('visibility', 'visible');
+        set('#td1', rev[i]); set('#td2', col[i]);
+        showTip(`<b>Tháng ${esc(m.key.slice(5))}/${esc(m.key.slice(0, 4))}</b>` + (m.invoices
+            ? tipRow('var(--c1)', 'Doanh thu', vnd(m.revenue)) + tipRow('var(--c2)', 'Đã thu', vnd(m.collected)) + tipRow('transparent', 'Tỷ lệ thu', (pct(m.collected, m.revenue) ?? '—') + '%') + tipRow('transparent', 'Số hoá đơn', m.invoices)
+            : '<div>Chưa có hoá đơn</div>'), ev);
+    };
+    hit.addEventListener('mousemove', show);
+    hit.addEventListener('mouseleave', () => { hideTip(); ['#tx', '#td1', '#td2'].forEach(id => svg.querySelector(id).setAttribute('visibility', 'hidden')); });
+    document.getElementById('trendTable').innerHTML = `<table class="perf"><thead><tr><th>Tháng</th><th>Hoá đơn</th><th>Doanh thu</th><th>Đã thu</th><th>Tỷ lệ thu</th><th>Lấp đầy</th></tr></thead><tbody>
+        ${M.map(m => `<tr><td>${esc(m.key.slice(5))}/${esc(m.key.slice(0, 4))}</td><td>${m.invoices}</td><td>${m.invoices ? vnd(m.revenue) : '—'}</td><td>${m.invoices ? vnd(m.collected) : '—'}</td><td>${m.invoices ? (pct(m.collected, m.revenue) ?? '—') + '%' : '—'}</td><td>${m.rate === null ? '—' : nf1.format(m.rate) + '%'}</td></tr>`).join('')}</tbody></table>`;
+}
+
+/* ---------- 2b. Cơ cấu doanh thu (vành khuyên) ---------- */
+function renderMix(S) {
+    const items = S.mix.filter(x => x.amount > 0), total = items.reduce((s, x) => s + x.amount, 0);
+    const colors = { rent: 'var(--c1)', util: 'var(--c2)', svc: 'var(--c3)', other: 'var(--c4)' };
+    const el = document.getElementById('mix');
+    document.getElementById('mixNote').textContent = 'kỳ ' + S.cur.label.replace('T', 'T');
+    if (!total) { el.innerHTML = '<div class="dash-empty">Chưa có hoá đơn trong kỳ</div>'; return; }
+    const r = 54, C = 2 * Math.PI * r, gap = items.length > 1 ? 2 : 0; let off = 0;
+    const arcs = items.map(x => { const len = C * x.amount / total, a = `<circle class="donut__seg" data-k="${x.key}" cx="75" cy="75" r="${r}" fill="none" stroke="${colors[x.key]}" stroke-width="24" stroke-dasharray="${Math.max(0, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 75 75)"/>`; off += len; return a; }).join('');
+    el.innerHTML = `<div class="donut"><svg viewBox="0 0 150 150" role="img" aria-label="Cơ cấu doanh thu">${arcs}
+            <text class="donut__c1" x="75" y="70" text-anchor="middle">Tổng</text><text class="donut__c2" x="75" y="90" text-anchor="middle">${esc(short(total))}</text></svg>
+        <div class="donut__list">${items.map(x => `<div data-k="${x.key}"><i style="background:${colors[x.key]}"></i><span>${esc(x.label)}</span><b>${esc(short(x.amount))}<small>${nf1.format(x.amount * 100 / total)}%</small></b></div>`).join('')}</div></div>`;
+    el.querySelectorAll('.donut__seg').forEach(s => {
+        const x = items.find(i => i.key === s.dataset.k);
+        s.addEventListener('mousemove', ev => showTip(`<b>${esc(x.label)}</b>` + tipRow(colors[x.key], 'Số tiền', vnd(x.amount)) + tipRow('transparent', 'Tỷ trọng', nf1.format(x.amount * 100 / total) + '%'), ev));
+        s.addEventListener('mouseleave', hideTip);
+    });
+}
+
+/* ---------- 2c. Tình hình thu tiền ---------- */
+function renderCollect(S) {
+    const meta = { paid: ['Đã thu đủ', 'var(--ok-500)', '✓'], partial: ['Thu một phần', 'var(--warn-500)', '◐'], unpaid: ['Chưa đến hạn', 'var(--c-muted)', '○'], overdue: ['Quá hạn', 'var(--bad-500)', '⏰'] };
+    const n = S.status.reduce((s, x) => s + x.count, 0), el = document.getElementById('collect');
+    if (!n) { el.innerHTML = '<div class="dash-empty">Chưa có hoá đơn trong kỳ</div>'; return; }
+    const debt = S.status.filter(s => s.key !== 'paid').reduce((s, x) => s + x.amount, 0);
+    el.innerHTML = `
+        <div style="font-size:12.5px;color:var(--text-500);margin-top:6px"><b style="font-size:20px;color:var(--teal-900)">${n}</b> hoá đơn · còn phải thu <b style="color:var(--text-900)">${esc(vnd(debt))}</b></div>
+        <div class="stack" role="img" aria-label="Tỷ lệ hoá đơn theo tình trạng">${S.status.filter(s => s.count).map(s => `<i style="flex:${s.count};background:${meta[s.key][1]}" title="${esc(meta[s.key][0])}: ${s.count}"></i>`).join('')}</div>
+        <div class="status-list">${S.status.map(s => `<div><i style="background:${meta[s.key][1]}"></i><span>${meta[s.key][2]} ${esc(meta[s.key][0])}</span><b>${s.count}</b><small>${s.amount ? esc(short(s.amount)) : '—'}</small></div>`).join('')}</div>
+        <div style="font-size:11.5px;color:var(--text-500);margin-top:8px">Số tiền: đã thu đủ = tổng hoá đơn; các dòng khác = phần còn thiếu.</div>`;
+}
+
+/* ---------- 3. So sánh các toà ---------- */
+function renderBuildings(S) {
+    const B = S.buildings.filter(b => b.invoices || b.rooms);
+    const rev = [...B].filter(b => b.invoices).sort((a, b) => b.revenue - a.revenue), max = Math.max(1, ...rev.map(b => b.revenue));
+    document.getElementById('bldRev').innerHTML = rev.length ? rev.map(b => `
+        <div class="hbar" data-tip="${esc(b.name)}|${esc(vnd(b.revenue))}|${esc(vnd(b.collected))}|${esc(vnd(b.debt))}">
+            <span class="hbar__name" title="${esc(b.name)}">${esc(b.name)}</span>
+            <span class="hbar__track" style="background:transparent"><i style="width:${(b.revenue * 100 / max).toFixed(1)}%;background:var(--c-rest)"></i><i style="width:${(Math.min(b.collected, b.revenue) * 100 / max).toFixed(1)}%;background:var(--c1)"></i></span>
+            <span class="hbar__val">${esc(short(b.revenue))}<small>thu ${nf1.format(pct(b.collected, b.revenue) ?? 0)}%</small></span>
+        </div>`).join('') : '<div class="dash-empty">Chưa có hoá đơn trong kỳ</div>';
+    const occ = [...B].filter(b => b.rooms && b.rate !== null).sort((a, b) => a.rate - b.rate);
+    document.getElementById('bldOcc').innerHTML = occ.length ? occ.map(b => `
+        <div class="hbar">
+            <span class="hbar__name" title="${esc(b.name)}">${esc(b.name)}</span>
+            <span class="hbar__track"><i style="width:${b.rate}%;background:var(--c1)"></i></span>
+            <span class="hbar__val">${nf1.format(b.rate)}%<small>${b.occupied}/${b.rooms} phòng</small></span>
+        </div>`).join('') : '<div class="dash-empty">Chưa có dữ liệu phòng</div>';
+    document.querySelectorAll('#bldRev .hbar').forEach(h => {
+        const [name, r, c, d] = h.dataset.tip.split('|');
+        h.addEventListener('mousemove', ev => showTip(`<b>${name}</b>` + tipRow('var(--c1)', 'Đã thu', c) + tipRow('var(--c-rest)', 'Chưa thu', d) + tipRow('transparent', 'Doanh thu', r), ev));
+        h.addEventListener('mouseleave', hideTip);
+    });
+}
+
+/* ---------- 4. Bảng hiệu quả theo toà ---------- */
+function heat(v, good, mid) { return v === null || v === undefined ? '—' : `<span class="heat heat--${v >= good ? 'good' : v >= mid ? 'mid' : 'low'}">${nf1.format(v)}%</span>`; }
+function renderPerf(S) {
+    const B = S.buildings.filter(b => b.invoices || b.rooms).sort((a, b) => b.revenue - a.revenue), max = Math.max(1, ...B.map(b => b.revenue)), c = S.cur;
+    document.getElementById('perfNote').textContent = `kỳ ${S.cur.label} · màu: xanh ≥ 90%, vàng ≥ 75%, đỏ < 75%`;
+    if (!B.length) { document.getElementById('perf').innerHTML = '<div class="dash-empty">Chưa có dữ liệu</div>'; return; }
+    const dRev = (b) => b.invoices && b.prev_revenue ? (() => { const d = Math.round((b.revenue - b.prev_revenue) * 1000 / b.prev_revenue) / 10; return `<span class="delta delta--${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${d > 0 ? '▲' : d < 0 ? '▼' : '●'} ${nf1.format(Math.abs(d))}%</span>`; })() : '<span class="cell-muted">—</span>';
+    document.getElementById('perf').innerHTML = `<table class="perf">
+        <thead><tr><th>Toà nhà</th><th>Phòng thuê</th><th>Lấp đầy</th><th>Doanh thu</th><th>So tháng trước</th><th>Đã thu</th><th>Tỷ lệ thu</th><th>Công nợ</th></tr></thead>
+        <tbody>${B.map(b => `<tr>
+            <td class="cell-strong">${esc(b.name)}</td>
+            <td>${b.occupied ?? '—'}/${b.rooms}</td>
+            <td>${heat(b.rate, 90, 75)}</td>
+            <td title="${esc(vnd(b.revenue))}"><span class="databar" style="--w:${(b.revenue * 100 / max).toFixed(1)}%"><span>${b.invoices ? esc(short(b.revenue)) : '—'}</span></span></td>
+            <td>${dRev(b)}</td>
+            <td title="${esc(vnd(b.collected))}">${b.invoices ? esc(short(b.collected)) : '—'}</td>
+            <td>${b.invoices ? heat(pct(b.collected, b.revenue), 90, 75) : '—'}</td>
+            <td title="${esc(vnd(b.debt))}">${b.debt ? esc(short(b.debt)) : '—'}</td></tr>`).join('')}</tbody>
+        ${B.length > 1 ? `<tfoot><tr><td>Tổng</td><td>${c.occupied ?? '—'}/${c.rooms}</td><td>${heat(c.rate, 90, 75)}</td><td title="${esc(vnd(c.revenue))}">${esc(short(c.revenue))}</td><td>${dRev({ invoices: c.invoices, revenue: c.revenue, prev_revenue: S.prev.revenue })}</td><td title="${esc(vnd(c.collected))}">${esc(short(c.collected))}</td><td>${heat(pct(c.collected, c.revenue), 90, 75)}</td><td title="${esc(vnd(c.debt))}">${esc(short(c.debt))}</td></tr></tfoot>` : ''}
+    </table>`;
+}
+
+/* ---------- Việc cần làm ---------- */
+async function renderTodo() {
+    const { data } = await AG.api('/dashboard/overview');
+    const items = [
+        data.import_issues && MockDB.can('settings') && [`📥 Dữ liệu Excel: ${data.import_issues.error} lỗi, ${data.import_issues.warning} cảnh báo cần kiểm tra`, 'pages/import-report.html'],
+        data.contracts_overdue && [`⏰ ${data.contracts_overdue} hợp đồng đã quá hạn nhưng chưa gia hạn`, 'pages/contracts.html'],
+        [`📄 ${data.contracts_ending_soon} hợp đồng sắp hết hạn (30 ngày)`, 'pages/contracts.html'],
+        [`🆔 ${data.tamtru_overdue} khách chưa khai tạm trú`, 'pages/tamtru.html'],
+        [`🧾 ${data.unpaid_invoices} hoá đơn tháng này chưa thu`, 'pages/invoices.html'],
+    ].filter(Boolean);
+    document.getElementById('todoList').innerHTML = items.map(([t, href]) => `<li class="quick-item"><a href="${href}">${esc(t)} →</a></li>`).join('');
+}
+
+/* ---------- Tải số liệu ---------- */
+let first = true;
+async function load() {
+    const q = new URLSearchParams();
+    const mSel = document.getElementById('fMonth'), bSel = document.getElementById('fBld');
+    if (!first && mSel.value) q.set('month', mSel.value);
+    if (bSel.value) q.set('building', bSel.value);
+    let S;
+    try { ({ data: S } = await AG.api('/dashboard/summary?' + q)); }
+    catch (err) { document.getElementById('dashSub').textContent = 'Không tải được số liệu: ' + (err.error?.message || err.message || ''); return; }
+    if (first) {   // danh sách kỳ và toà chỉ lấy 1 lần (khi chưa lọc toà)
+        mSel.innerHTML = [...S.periods].reverse().map(p => `<option value="${esc(p)}">Tháng ${esc(p.slice(5))}/${esc(p.slice(0, 4))}</option>`).join('') || `<option value="${esc(S.key)}">Tháng ${esc(S.key.slice(5))}/${esc(S.key.slice(0, 4))}</option>`;
+        mSel.value = S.key;
+        bSel.innerHTML += S.buildings.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+        first = false;
+    }
+    const h = new Date().getHours(), g = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+    const bName = bSel.value ? bSel.options[bSel.selectedIndex].text : 'tất cả toà nhà';
+    document.getElementById('dashSub').textContent = `${g}, ${MockDB.currentUser()?.name || 'anh chị'} · Số liệu tháng ${S.key.slice(5)}/${S.key.slice(0, 4)} của ${bName}, so với tháng trước`;
+    renderKpis(S); renderTrend(S); renderMix(S); renderCollect(S); renderBuildings(S); renderPerf(S);
+}
+document.getElementById('fMonth').addEventListener('change', load);
+document.getElementById('fBld').addEventListener('change', load);
+load(); renderTodo();
 </script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Soạn hợp đồng — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="contracts">
 <div class="crumb"><a href="contracts.html">← Hợp đồng</a></div>
@@ -74,13 +74,14 @@
 </aside>
 </div>
 
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/contract-doc.js?v=202612081106"></script>
-<script src="../assets/contract-owner.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/id-card.js?v=202612111121"></script>
+<script src="../assets/contract-owner.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
 const $ = (id) => document.getElementById(id), F = $('form').elements;
 // Chế độ: mới | ?type=deposit | ?doc= (nháp / cọc) | ?from= (cọc → hợp đồng thuê) | ?id= (hợp đồng đã ký)
@@ -128,36 +129,7 @@ $('printBtn').onclick = () => {
     Promise.all(imgs).then(() => { f.contentWindow.onafterprint = () => f.remove(); f.contentWindow.print(); });
 };
 
-/* ---------- Căn cước: đọc mã QR ---------- */
-let qrLib; const loadQr = () => qrLib ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = '../assets/vendor/jsQR.js?v=202612081106'; s.onload = res; s.onerror = () => { qrLib = null; rej(new Error('Không tải được bộ đọc QR')); }; document.head.appendChild(s); });
-async function readQr(file) {
-    await loadQr();
-    const img = await createImageBitmap(file), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
-    // Thử cả ảnh, rồi từng góc phóng to (QR trên thẻ khá nhỏ)
-    const crops = [[0, 0, 1, 1], [.5, 0, .5, .5], [0, 0, .5, .5], [.5, .5, .5, .5], [0, .5, .5, .5], [.25, .25, .5, .5], [.6, 0, .4, .45]];
-    for (const size of [1000, 1600]) for (const [x, y, w, h] of crops) {
-        const sw = img.width * w, sh = img.height * h, k = Math.min(size / Math.max(sw, sh), 3);
-        c.width = Math.round(sw * k); c.height = Math.round(sh * k); g.drawImage(img, img.width * x, img.height * y, sw, sh, 0, 0, c.width, c.height);
-        const r = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
-        if (r?.data) return r.binaryData?.length ? new TextDecoder().decode(new Uint8Array(r.binaryData)) : r.data;
-    }
-    return null;
-}
-// QR căn cước: số CCCD | số CMND cũ | họ tên | ngày sinh | giới tính | địa chỉ thường trú | ngày cấp
-function parseId(s) {
-    const p = String(s || '').split('|').map(x => x.trim()), d = (x) => /^\d{8}$/.test(x || '') ? `${x.slice(4)}-${x.slice(2, 4)}-${x.slice(0, 2)}` : '';
-    return /^\d{12}$/.test(p[0]) && p.length >= 6 ? { cccd: p[0], name: p[2], dob: d(p[3]), gender: { nam: 'male', 'nữ': 'female' }[(p[4] || '').toLowerCase()] || '', current_address: p[5], cccd_date: d(p[6]) } : null;
-}
-document.querySelectorAll('[data-slot]').forEach(inp => inp.addEventListener('change', async () => {
-    const file = inp.files[0], st = $('qrS' + inp.dataset.slot); inp.value = ''; if (!file) return;
-    st.textContent = 'Đang đọc…'; st.className = '';
-    try {
-        const v = parseId(await readQr(file));
-        if (!v) { st.textContent = 'Không thấy QR'; st.className = 'is-bad'; return AG.toast('Không đọc được mã QR căn cước. Chụp gần, rõ phần mã QR hoặc thử mặt còn lại.', 'error'); }
-        Object.entries(v).forEach(([k, x]) => { if (x) F[k].value = x; });
-        st.textContent = '✓ Đã đọc'; st.className = 'is-ok'; dirty = true; refresh(); AG.toast('Đã điền từ căn cước — hãy kiểm tra lại', 'success');
-    } catch (e) { st.textContent = 'Lỗi'; st.className = 'is-bad'; AG.toast('Không mở được ảnh: ' + e.message, 'error'); }
-}));
+IdCard.bind(v => { Object.entries(v).forEach(([k, x]) => { if (x) F[k].value = x; }); dirty = true; refresh(); });
 
 /* ---------- Form ---------- */
 function setKind() {
@@ -208,7 +180,11 @@ $('form').addEventListener('submit', (e) => {
     e.preventDefault(); if (readOnly) return;
     submit($('saveBtn'), async () => {
         const body = payload();
-        if (ID) { await AG.api('/contracts/' + encodeURIComponent(ID), { method: 'PUT', body }); return ['Đã lưu hợp đồng', 'active']; }
+        if (ID) {
+            await AG.api('/contracts/' + encodeURIComponent(ID), { method: 'PUT', body });
+            await AG.offerRecalc({ contract_id: ID }, ['rent', 'water'], 'Sửa hợp đồng (giá thuê / số người)');   // hoá đơn nháp đang dùng giá cũ
+            return ['Đã lưu hợp đồng', 'active'];
+        }
         if (kind === 'deposit') { await AG.api('/contract-docs' + (docId ? '/' + encodeURIComponent(docId) : ''), { method: docId ? 'PUT' : 'POST', body }); return [docId ? 'Đã lưu hợp đồng cọc' : 'Đã tạo hợp đồng cọc, phòng đã được giữ', 'deposit']; }
         const { data } = await AG.api('/contracts', { method: 'POST', body: { ...body, doc_id: docId, declare_tamtru: F.declare_tamtru.checked } });
         return [`Đã tạo hợp đồng ${data.code}`, 'active'];
@@ -257,6 +233,7 @@ $('draftBtn').addEventListener('click', () => submit($('draftBtn'), async () => 
         }
         if (kind === 'deposit' && !docId) { $('title').textContent = 'Soạn hợp đồng cọc'; $('saveBtn').textContent = '🤝 Tạo hợp đồng cọc'; $('draftBtn').style.display = 'none'; }
         if (AG.qs('room_id') && !ID && !docId) { F.room_id.value = AG.qs('room_id'); F.room_id.dispatchEvent(new Event('change')); }
+        if (AG.qs('tenant_id') && !ID && !docId) { F.tenant_id.value = AG.qs('tenant_id'); F.tenant_id.dispatchEvent(new Event('change')); }
         if (!editable) { readOnly = true; $('fs').disabled = true; $('saveBtn').style.display = $('draftBtn').style.display = 'none'; }
         document.title = $('title').textContent + ' — AG^House.vn';
         setKind(); dirty = false; draw();

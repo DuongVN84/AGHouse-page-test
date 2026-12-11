@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Thêm toà nhà — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="buildings">
 <div class="crumb"><a href="buildings.html">← Toà nhà &amp; phòng</a></div>
@@ -73,6 +73,20 @@
         <div class="info-banner">Giá điện 3.500đ/số, nước 100.000đ/người là gợi ý. Có thể sửa ngay hoặc ở bước Giá điện nước.</div>
     </div>
 
+    <div class="form-section">
+        <h3 class="form-section__title">Phí dịch vụ &amp; gửi xe</h3>
+        <div class="form-grid form-grid--3">
+            <div class="field"><label class="field__label" for="fSvc">Phí dịch vụ (mỗi phòng/tháng)</label>
+                <div class="field__suffix" data-suffix="₫"><input type="number" min="0" step="1000" id="fSvc" name="service_fee" class="field__input" placeholder="0"/></div>
+            </div>
+            <div class="field"><label class="field__label" for="fVeh">Phí gửi xe (mỗi xe/tháng)</label>
+                <div class="field__suffix" data-suffix="₫"><input type="number" min="0" step="1000" id="fVeh" name="vehicle_fee" class="field__input" placeholder="100000"/></div>
+            </div>
+        </div>
+        <p class="field__hint">Áp dụng cho mọi phòng của toà. Phòng có giá riêng thì sửa ở trang Phòng.
+            Phí gửi xe là giá điền sẵn khi đăng ký xe mới; xe đã đăng ký giữ phí đang ghi trên từng xe.</p>
+    </div>
+
     <div class="form-section" data-create-only>
         <h3 class="form-section__title">Số phòng mỗi tầng</h3>
         <table class="data" style="margin-bottom:0">
@@ -96,11 +110,11 @@
 </aside>
 </form>
 
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
 const EDIT_ID = AG.qs('id');
 const state = { extraFloors: new Set(), floors: 3, firstRoomNo: 1, roomNumbering: 'by_floor', perFloor: {} };
@@ -198,7 +212,7 @@ async function loadForEdit() {
         const link = document.getElementById('roomsLink');
         link.href = 'rooms.html?building_id=' + encodeURIComponent(b.id); link.style.display = '';
         const el = document.getElementById('buildingForm').elements;
-        ['name', 'code', 'address', 'status', 'default_price', 'default_area', 'elec_price', 'water_mode', 'water_price']
+        ['name', 'code', 'address', 'status', 'default_price', 'default_area', 'elec_price', 'water_mode', 'water_price', 'service_fee', 'vehicle_fee']
             .forEach(k => { if (b[k] !== undefined && b[k] !== null && el[k]) el[k].value = b[k]; });
         if (el.owner_id && b.owner_id) el.owner_id.value = b.owner_id;
         document.getElementById('waterMode').dispatchEvent(new Event('change'));
@@ -216,6 +230,7 @@ document.getElementById('buildingForm').addEventListener('submit', async (e) => 
         owner_id: Number(data.owner_id) || 1, status: data.status,
         default_area: numOrNull(data.default_area), default_price: numOrNull(data.default_price),
         elec_price: numOrNull(data.elec_price), water_mode: data.water_mode, water_price: numOrNull(data.water_price),
+        service_fee: numOrNull(data.service_fee) ?? 0, vehicle_fee: numOrNull(data.vehicle_fee),
     };
     const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true;
@@ -223,6 +238,7 @@ document.getElementById('buildingForm').addEventListener('submit', async (e) => 
         if (EDIT_ID) {
             await AG.api('/buildings/' + encodeURIComponent(EDIT_ID), { method: 'PUT', body: payload });
             AG.toast('Đã lưu toà nhà', 'success');
+            await AG.offerRecalc({ building_id: EDIT_ID }, ['service', 'elec', 'water'], 'Đổi phí / giá điện nước của toà');
         } else {
             const groups = computeRooms();
             const rooms = groups.flatMap(g => g.codes.map(code => ({ code, floor: g.floor })));

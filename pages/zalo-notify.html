@@ -1,0 +1,163 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Thông báo tự động — CSKH — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="zalo" data-sub="notify">
+<div class="page-head">
+    <div><h1>Thông báo tự động</h1><div class="sub">Hoá đơn mới, nhắc thanh toán, hợp đồng sắp hết hạn. Hệ thống lập danh sách, nhân viên duyệt rồi mới gửi.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost only-phone" href="zalo-inbox.html">Hộp thư</a><button type="button" class="btn btn--ghost" id="planBtn" data-can="zalo:edit">↻ Lập danh sách ngay</button></div>
+</div>
+<div id="strip"></div>
+<div id="main">
+<div class="kpi-grid">
+    <div class="kpi-card"><div class="kpi-label">Chờ duyệt</div><div class="kpi-value" id="kDraft">—</div><div class="kpi-sub">chưa gửi cho khách</div></div>
+    <div class="kpi-card"><div class="kpi-label">Đã dùng tháng này</div><div class="kpi-value" id="kCost">—</div><div class="kpi-sub" id="kBudget"></div></div>
+    <div class="kpi-card"><div class="kpi-label" id="kLinkedLbl">Khách đã liên kết</div><div class="kpi-value" id="kLinked">—</div><div class="kpi-sub" id="kLinkedSub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">Lỗi 30 ngày</div><div class="kpi-value" id="kFail">—</div><div class="kpi-sub">xem tab Lỗi</div></div>
+</div>
+<div class="table-wrap">
+    <div class="table-toolbar">
+        <div class="tabs" id="tabs"></div>
+        <select class="field__select filter-select" id="bld" aria-label="Lọc theo toà nhà"><option value="">Tất cả toà nhà</option></select>
+        <div class="search-mini" style="margin-left:0"><input type="search" id="q" aria-label="Tìm" placeholder="Tìm khách, phòng, hoá đơn"/></div>
+    </div>
+    <div class="table-toolbar" id="bulk" style="display:none;background:var(--accent-wash)">
+        <b id="selInfo"></b>
+        <button type="button" class="btn btn--primary btn--sm" id="approveBtn" data-can="zalo:edit">Duyệt gửi</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="retryBtn" data-can="zalo:edit">Gửi lại</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="manualBtn" data-can="zalo:edit">Đã báo trực tiếp</button>
+        <button type="button" class="btn btn--danger btn--sm" id="cancelBtn" data-can="zalo:delete">Huỷ</button>
+    </div>
+    <table class="data">
+        <thead><tr><th style="width:34px"><input type="checkbox" id="all" aria-label="Chọn tất cả"/></th><th>Thông báo</th><th>Khách thuê</th><th>Phòng</th><th>Gửi qua</th><th>Thời gian</th><th class="num">Chi phí</th><th>Trạng thái</th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="8" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
+    </table>
+    <div class="pagination"><span id="pgInfo"></span><div class="pagination__nav" id="pgNav"></div></div>
+</div>
+<p class="cell-muted" style="font-size:12.5px;margin-top:12px" id="foot"></p>
+</div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script src="../assets/zalo.js?v=202612111121"></script>
+<script>
+const $ = (id) => document.getElementById(id), E = AG.esc, vnd = AG.fmt.vnd;
+const TABS = [['draft', 'Chờ duyệt'], ['approved', 'Chờ gửi'], ['sent', 'Đã gửi'], ['failed', 'Lỗi'], ['skipped', 'Cần báo trực tiếp'], ['cancelled', 'Đã huỷ'], ['all', 'Tất cả']];
+let tab = AG.qs('status', 'draft'), rows = [], counts = {}, sel = new Set(), page = 1, OV = null;
+
+function filtered() {
+    const q = $('q').value.trim().toLowerCase(), b = $('bld').value;
+    return rows.filter(r => (!b || r.building === b) && (!q || [r.tenant_name, r.room, r.invoice_code, r.label].some(x => String(x || '').toLowerCase().includes(q))));
+}
+function render() {
+    $('tabs').innerHTML = TABS.map(([k, n]) => `<button type="button" class="tab ${k === tab ? 'is-on' : ''}" data-tab="${k}">${n}${k !== 'all' ? ` <span class="tab__count">${counts[k] || 0}</span>` : ''}</button>`).join('');
+    const list = filtered(), part = AG.pager(list, page, 50, 'thông báo', (p) => { page = p; render(); });
+    $('tbody').innerHTML = part.length ? part.map(r => {
+        const when = r.status === 'sent' ? `Gửi ${ZL.time(r.sent_at)}${r.delivered_at ? '<br/><small class="cell-muted">✓ khách đã nhận</small>' : ''}` : r.status === 'cancelled' ? '' : `Dự kiến ${ZL.time(r.scheduled_at)}`;
+        const err = r.error_code ? `<br/><small class="cell-muted" title="${E(r.error || '')}">${E(ZL.ZERR[r.error_code] || r.error || r.error_code)}${/^-?\d+$/.test(r.error_code) ? ' (' + E(r.error_code) + ')' : ''}</small>` : r.error && r.status === 'cancelled' ? `<br/><small class="cell-muted">${E(r.error)}</small>` : '';
+        const cost = r.status === 'sent' ? r.cost : r.est_cost;
+        return `<tr>
+            <td><input type="checkbox" data-id="${E(r.id)}" ${sel.has(String(r.id)) ? 'checked' : ''} ${['sent', 'cancelled', 'sending'].includes(r.status) ? 'disabled' : ''} aria-label="Chọn"/></td>
+            <td class="cell-strong">${E(r.label)}${r.dev ? ' <span class="pill pill--grey">Gửi thử</span>' : ''}${r.invoice_code ? `<br/><small class="cell-muted">${E(r.invoice_code)}${r.remain != null ? ' · còn ' + E(vnd(r.remain)) : ''}</small>` : ''}${r.preview ? `<details class="zl-preview"><summary>Nội dung để báo khách</summary><pre>${E(r.preview)}</pre><button type="button" class="btn btn--ghost btn--sm" data-copy="${E(r.id)}">Sao chép</button> <a class="btn btn--ghost btn--sm" href="zalo-links.html?channel=telegram&tab=none">Tạo mã liên kết</a></details>` : ''}</td>
+            <td>${E(r.tenant_name || '—')}${r.status === 'skipped' && r.tenant_phone ? `<br/><small class="cell-muted">☎ ${E(r.tenant_phone)}</small>` : ''}</td>
+            <td>${E([r.building, r.room].filter(Boolean).join(' · ') || '—')}</td>
+            <td>${E(ZL.CHANNEL[r.channel] || r.channel)}<br/><small class="cell-muted">${E(r.recipient || '')}</small></td>
+            <td>${when}</td>
+            <td class="num">${cost ? E(vnd(cost)) : r.dev ? '0' : '—'}${r.status !== 'sent' && cost ? '<br/><small class="cell-muted">ước tính</small>' : ''}</td>
+            <td>${ZL.pill(ZL.JOB, r.status)}${r.attempts > 1 ? ` <small class="cell-muted">lần ${r.attempts}</small>` : ''}${err}</td>
+        </tr>`;
+    }).join('') : `<tr><td colspan="8"><div class="empty-state"><div class="empty-state__title">${tab === 'draft' ? 'Không có thông báo chờ duyệt' : 'Không có thông báo'}</div>${tab === 'draft' ? '<div>Hệ thống tự lập danh sách mỗi phút khi đã bật ở trang Kết nối và cài đặt.</div>' : ''}</div></td></tr>`;
+    const selRows = rows.filter(r => sel.has(String(r.id)));
+    $('bulk').style.display = selRows.length ? '' : 'none';
+    $('selInfo').textContent = `Đã chọn ${selRows.length} · chi phí ước tính ${vnd(selRows.filter(r => r.status === 'draft').reduce((s, r) => s + (r.dev ? 0 : Number(r.est_cost) || 0), 0))}`;
+    $('approveBtn').hidden = !selRows.some(r => r.status === 'draft') || !MockDB.can('zalo', 'edit');
+    $('retryBtn').hidden = !selRows.some(r => ['failed', 'skipped'].includes(r.status)) || !MockDB.can('zalo', 'edit');
+    $('manualBtn').hidden = !selRows.some(r => ['failed', 'skipped'].includes(r.status)) || !MockDB.can('zalo', 'edit');
+    $('cancelBtn').hidden = !MockDB.can('zalo', 'delete');
+    const selectable = part.filter(r => !['sent', 'cancelled', 'sending'].includes(r.status));
+    $('all').checked = selectable.length > 0 && selectable.every(r => sel.has(String(r.id))); $('all').disabled = !selectable.length;
+}
+async function load() {
+    const [ov, j] = await Promise.all([ZL.call('overview'), ZL.call('jobs', { status: tab })]);
+    OV = ov; rows = j.rows; counts = j.counts || {};
+    const keep = new Set(rows.map(r => String(r.id))); sel = new Set([...sel].filter(id => keep.has(id)));
+    $('strip').innerHTML = ZL.strip(ov);
+    const s = ov.settings;
+    $('kDraft').textContent = AG.fmt.num(ov.drafts);
+    $('kCost').textContent = vnd(ov.budget_used);
+    $('kBudget').textContent = s.budget_month ? `ngân sách ${vnd(s.budget_month)}/tháng` : 'chưa đặt ngân sách';
+    const tg = ov.channel === 'telegram';
+    $('kLinkedLbl').textContent = 'Khách đã liên kết ' + ZL.chName(ov.channel);
+    $('kLinked').textContent = `${AG.fmt.num(ov.linked)}/${AG.fmt.num(ov.active_tenants)}`;
+    $('kLinkedSub').textContent = ov.active_tenants ? `${Math.round(ov.linked * 100 / ov.active_tenants)}% khách đang thuê` + (tg ? ` · ${ov.skipped || 0} thông báo cần báo trực tiếp` : ' · rẻ hơn khi gửi qua Zalo') : '';
+    if (tg) { $('kCost').textContent = '0 đ'; $('kBudget').textContent = 'Telegram miễn phí'; }
+    $('kFail').textContent = AG.fmt.num(ov.failed);
+    const blds = [...new Set(rows.map(r => r.building).filter(Boolean))].sort(), cur = $('bld').value;
+    $('bld').innerHTML = '<option value="">Tất cả toà nhà</option>' + blds.map(b => `<option ${b === cur ? 'selected' : ''}>${E(b)}</option>`).join('');
+    $('foot').innerHTML = `${s.enabled ? '✅ Đang bật' : '⏸ Đang tắt'} thông báo tự động. Chỉ gửi từ ${E(s.send_from)}:00 đến ${E(s.send_to)}:00; tin duyệt ngoài giờ sẽ chờ sáng hôm sau. `
+        + 'Trước khi gửi, hệ thống kiểm tra lại: hoá đơn đã huỷ hay đã thu đủ, hợp đồng còn hiệu lực, khách có tắt nhận tin không. Số tiền trong tin luôn lấy số mới nhất lúc gửi.';
+    render();
+}
+const reload = () => load().catch(e => AG.toast(ZL.msg(e), 'error'));
+
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; sel.clear(); page = 1; history.replaceState(null, '', '?status=' + tab); reload(); });
+$('tbody').addEventListener('change', (e) => { const id = e.target.dataset.id; if (!id) return; e.target.checked ? sel.add(id) : sel.delete(id); render(); });
+$('all').addEventListener('change', (e) => {
+    const part = filtered().slice((page - 1) * 50, page * 50).filter(r => !['sent', 'cancelled', 'sending'].includes(r.status));
+    part.forEach(r => e.target.checked ? sel.add(String(r.id)) : sel.delete(String(r.id))); render();
+});
+$('bld').addEventListener('change', () => { page = 1; render(); });
+$('q').addEventListener('input', () => { page = 1; render(); });
+
+$('approveBtn').addEventListener('click', async () => {
+    const list = rows.filter(r => sel.has(String(r.id)) && r.status === 'draft');
+    const cost = list.reduce((s, r) => s + (r.dev ? 0 : Number(r.est_cost) || 0), 0);
+    const names = list.slice(0, 8).map(r => `${r.label} · ${r.tenant_name || ''} ${r.room ? '(' + r.room + ')' : ''}`);
+    if (list.length > 8) names.push(`… và ${list.length - 8} thông báo khác`);
+    const mock = OV?.mode === 'mock';
+    if (!await AG.ask({ title: `Duyệt gửi ${list.length} thông báo?`, items: names,
+        text: (OV?.channel === 'telegram' ? (OV.telegram?.mode === 'mock' ? 'Telegram đang giả lập: không có tin thật nào được gửi. ' : 'Tin sẽ gửi thật tới khách qua Telegram (miễn phí). Khách chưa liên kết sẽ chuyển sang tab Cần báo trực tiếp. ') : mock ? 'Đang ở chế độ giả lập: không có tin thật nào được gửi. ' : `Tin sẽ gửi thật tới khách qua Zalo. Chi phí ước tính ${vnd(cost)} (Zalo tính phí khi gửi thành công). `) + 'Tin gửi trong khung giờ cho phép.',
+        note: 'Huỷ được những tin chưa gửi.', ok: `Duyệt ${list.length} tin` })) return;
+    try { const r = await ZL.call('jobs_approve', { ids: list.map(x => x.id) }); AG.toast(`Đã duyệt ${r.count} thông báo, worker sẽ gửi trong ít phút`, 'success'); sel.clear(); reload(); }
+    catch (e) { AG.toast(ZL.msg(e), 'error'); }
+});
+$('retryBtn').addEventListener('click', async () => {
+    const list = rows.filter(r => sel.has(String(r.id)) && ['failed', 'skipped'].includes(r.status));
+    const unk = list.filter(r => r.error_code === 'UNKNOWN').length, sk = list.filter(r => r.status === 'skipped').length;
+    if (!await AG.ask({ title: `Gửi lại ${list.length} thông báo?`, text: (unk ? `${unk} tin không rõ kết quả: có thể khách đã nhận. Kiểm tra trên ${ZL.chName(OV?.channel)} trước để tránh gửi trùng. ` : 'Chỉ gửi lại khi đã khắc phục nguyên nhân lỗi. ')
+        + (sk ? `${sk} tin của khách chưa liên kết: chỉ gửi được nếu khách đã liên kết Telegram, nếu chưa sẽ quay lại tab Cần báo trực tiếp.` : ''), ok: 'Gửi lại' })) return;
+    try { const r = await ZL.call('jobs_retry', { ids: list.map(x => x.id) }); AG.toast(`Đã đưa ${r.count} tin vào hàng chờ gửi`, 'success'); sel.clear(); reload(); }
+    catch (e) { AG.toast(ZL.msg(e), 'error'); }
+});
+$('manualBtn').addEventListener('click', async () => {
+    const list = rows.filter(r => sel.has(String(r.id)) && ['failed', 'skipped'].includes(r.status));
+    if (!await AG.ask({ title: `Đánh dấu đã báo trực tiếp ${list.length} thông báo?`, items: list.slice(0, 8).map(r => `${r.label} · ${r.tenant_name || ''}`), text: 'Dùng khi nhân viên đã gọi điện, nhắn tin hoặc báo tận nơi. Hệ thống sẽ không gửi các tin này nữa.', ok: 'Đã báo' })) return;
+    try { const r = await ZL.call('jobs_manual', { ids: list.map(x => x.id) }); AG.toast(`Đã ghi nhận ${r.count} thông báo`, 'success'); sel.clear(); reload(); }
+    catch (e) { AG.toast(ZL.msg(e), 'error'); }
+});
+$('tbody').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]'); if (!b) return;
+    const r = rows.find(x => String(x.id) === b.dataset.copy); if (!r?.preview) return;
+    try { await navigator.clipboard.writeText(r.preview); } catch (_) { const t = document.createElement('textarea'); t.value = r.preview; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+    AG.toast('Đã sao chép nội dung', 'success');
+});
+$('cancelBtn').addEventListener('click', async () => {
+    const list = rows.filter(r => sel.has(String(r.id)) && ['draft', 'approved', 'failed', 'skipped'].includes(r.status));
+    if (!list.length) return AG.toast('Không có tin nào huỷ được (tin đã gửi không huỷ được)', 'error');
+    if (!await AG.confirmDelete({ title: `Huỷ ${list.length} thông báo?`, items: list.slice(0, 8).map(r => `${r.label} · ${r.tenant_name || ''}`), note: 'Tin đã huỷ không gửi nữa. Hệ thống không tự lập lại tin đã huỷ.', ok: 'Huỷ thông báo' })) return;
+    try { const r = await ZL.call('jobs_cancel', { ids: list.map(x => x.id) }); AG.toast(`Đã huỷ ${r.count} thông báo`, 'success'); sel.clear(); reload(); }
+    catch (e) { AG.toast(ZL.msg(e), 'error'); }
+});
+$('planBtn').addEventListener('click', async () => {
+    try { const r = await ZL.call('plan_now'); AG.toast(r.created ? `Đã lập ${r.created} thông báo mới` : 'Không có thông báo mới cần lập', 'success'); tab = 'draft'; reload(); }
+    catch (e) { AG.toast(ZL.msg(e), 'error'); }
+});
+
+if (!ZL.ok()) ZL.offline($('main'));
+else { reload(); setInterval(() => { if (!document.hidden && !sel.size) load().catch(() => {}); }, 15000); }
+</script>
+</body></html>

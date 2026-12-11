@@ -52,7 +52,7 @@
       tenantDob: vn(t.dob), tenantHometown: t.hometown, tenantAddress: t.current_address, tenantPhone: t.phone,
       ownerName: o.name, ownerCCCD: o.cccd, ownerCCCDDate: vn(o.cccd_date), ownerCCCDPlace: o.cccd_place, ownerAddress: o.address, ownerPhone: o.phone,
       roomCode: r.code, buildingName: b.name, buildingAddress: b.address, furniture: c.furniture, numTenants: c.num_tenants,
-      elecPrice: money(b.elec_price), waterPrice: money(b.water_price), serviceFee: r.code ? money(b.service_fee || 0) : '', initialElec: c.initial_elec, initialWater: c.initial_water,
+      elecPrice: money(b.elec_price), waterPrice: money(b.water_price), serviceFee: r.code ? money(r.service_fee !== null && r.service_fee !== undefined && r.service_fee !== '' ? r.service_fee : b.service_fee || 0) : '', initialElec: c.initial_elec, initialWater: c.initial_water,
       bankHolder: bank(/Tên\s*:\s*(.+?)(?:\s+-\s+NH|$)/, o.bank_holder), bankAccount: bank(/Số TK\s*:\s*([\d\s.]+)/, o.bank_account), bankName: bank(/NH\s*:\s*(.+)$/, o.bank_name),
     };
     Object.keys(F).forEach(k => { F[k] = F[k] === null || F[k] === undefined || F[k] === '' ? DOTS : String(F[k]); });
@@ -364,5 +364,5 @@
     return { blob: docx(blocks(D, kind)) };
   }
 
-  global.ContractDoc = { FIELD_GROUPS, fields, templateFields, rental, deposit, blocks, pages, pdf, docx, word, fillTemplate, scanTemplate, Template, download, fileName, words };
+  global.ContractDoc = { zip, FIELD_GROUPS, fields, templateFields, rental, deposit, blocks, pages, pdf, docx, word, fillTemplate, scanTemplate, Template, download, fileName, words };
 })(window);

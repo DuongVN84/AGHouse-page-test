@@ -1,0 +1,88 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dữ liệu và mục tiêu — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="analytics" data-sub="setup">
+<div class="page-head">
+    <div><h1>Dữ liệu và mục tiêu</h1><div class="sub">Bổ sung những số liệu website chưa có, để tính được lợi nhuận, hoà vốn và đầu tư.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost" href="analytics.html">Hiệu quả kinh doanh</a></div>
+</div>
+<div id="tabs"></div>
+<div id="main"><div class="bi-none">Đang tải…</div></div>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/analytics.js?v=202612111121"></script>
+<script src="../assets/analytics-ui.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const { $, esc, table, none, fmt } = BU, U = BI.u, TABS = { ready: 'Độ đầy đủ', profile: 'Hồ sơ toà nhà', budget: 'Ngân sách', marketing: 'Marketing, khảo sát', targets: 'Mục tiêu, cảnh báo', dict: 'Từ điển KPI' };
+let tab = TABS[AG.qs('tab')] ? AG.qs('tab') : 'ready'; const canAdd = MockDB.can('analytics', 'create'), canEdit = MockDB.can('analytics', 'edit'), canDel = MockDB.can('analytics', 'delete');
+const d = (v) => v ? AG.fmt.date(v) : '–', m = (v) => v ? esc(U.tr(v)) : '–', bname = (P, b) => b ? P.name(b) : 'Toàn doanh nghiệp', done = async (t) => { AG.toast(t, 'success'); await BU.refresh(); };
+const btns = (id, e = canEdit) => `<div class="btn-row">${e ? `<button type="button" class="btn btn--ghost btn--sm" data-edit="${esc(id)}">Sửa</button>` : ''}${canDel ? `<button type="button" class="btn btn--ghost btn--sm" data-del="${esc(id)}">Xoá</button>` : ''}</div>`;
+const PROFILE = [{ k: 'model', label: 'Hình thức', type: 'select', opts: [['lease', 'Thuê lại rồi cho thuê'], ['own', 'Sở hữu']] }, { k: 'lease_rent', label: 'Tiền thuê toà mỗi tháng (₫)', type: 'money', hint: 'Dùng khi sổ thu chi chưa ghi khoản này' }, { k: 'lease_start', label: 'Ngày bắt đầu thuê toà', type: 'date' }, { k: 'lease_end', label: 'Ngày hết hạn thuê toà', type: 'date' }, { k: 'district', label: 'Khu vực', type: 'text', hint: 'Ví dụ: Bình Thạnh' }, { k: 'segment', label: 'Phân khúc', type: 'select', opts: [['', 'Chưa chọn'], ['Phổ thông', 'Phổ thông'], ['Trung cấp', 'Trung cấp'], ['Cao cấp', 'Cao cấp']] }, { k: 'area_total', label: 'Tổng diện tích cho thuê (m²)', type: 'num' }, { k: 'open_date', label: 'Ngày bắt đầu khai thác', type: 'date' },
+    { k: 'capex', label: 'Vốn đầu tư, cải tạo (₫)', type: 'money' }, { k: 'dep_months', label: 'Khấu hao trong (tháng)', type: 'num', hint: 'Thường lấy theo thời hạn thuê toà' }, { k: 'equity', label: 'Vốn chủ sở hữu (₫)', type: 'money' }, { k: 'loan', label: 'Số tiền vay (₫)', type: 'money' }, { k: 'loan_rate', label: 'Lãi suất vay (%/năm)', type: 'num' }, { k: 'loan_months', label: 'Thời hạn vay (tháng)', type: 'num' }, { k: 'loan_start', label: 'Ngày vay', type: 'date' }, { k: 'note', label: 'Ghi chú', type: 'area' }];
+const BUDGET = (P) => [{ k: 'b', label: 'Áp dụng cho', type: 'select', opts: [['', 'Toàn doanh nghiệp'], ...P.D.buildings.map(b => [b.id, b.name])] }, { k: 'year', label: 'Năm', type: 'num', req: 1 }, { k: 'revenue', label: 'Doanh thu cả năm (₫)', type: 'money' }, { k: 'expense', label: 'Chi phí vận hành cả năm (₫)', type: 'money' }, { k: 'occ', label: 'Lấp đầy mục tiêu (%)', type: 'num' }];
+const MK = (P) => [{ k: 'b', label: 'Toà nhà', type: 'select', opts: [['', 'Chung'], ...P.D.buildings.map(b => [b.id, b.name])] }, { k: 'period', label: 'Tháng', type: 'month', req: 1 }, { k: 'channel', label: 'Kênh', type: 'text', req: 1, hint: 'Ví dụ: Facebook, Nhà Tốt, môi giới, khách giới thiệu' }, { k: 'cost', label: 'Chi phí (₫)', type: 'money' }, { k: 'leads', label: 'Số khách liên hệ', type: 'num' }, { k: 'signed', label: 'Số khách ký hợp đồng', type: 'num' }, { k: 'revenue', label: 'Doanh thu từ các khách này (₫)', type: 'money', hint: 'Cần để tính ROAS' }];
+const SV = (P) => [{ k: 'b', label: 'Toà nhà', type: 'select', opts: [['', 'Chung'], ...P.D.buildings.map(b => [b.id, b.name])] }, { k: 'period', label: 'Tháng', type: 'month', req: 1 }, { k: 'answers', label: 'Số người trả lời', type: 'num', req: 1 }, { k: 'csat', label: 'CSAT trung bình (1–5)', type: 'num' }, { k: 'nps', label: 'NPS (−100 đến 100)', type: 'num' }];
+const open = (kind, title, fields, r, init) => BU.form({ title, fields, value: r ? { ...r.data, b: r.building_id } : init, save: async (v) => { const { b = '', ...data } = v; if (r && String(r.building_id) !== String(b)) throw new Error('Không đổi được toà nhà của bản ghi đã lưu. Hãy xoá rồi nhập lại.'); await BU.put(kind, b || null, data, r?.id); await done('Đã lưu'); } });
+const recOf = (P, id) => P.D.records.find(r => String(r.id) === String(id));
+function acts(P, map) { // map: loại bản ghi → [tiêu đề sửa, trường, tên để hỏi xoá]
+    $('main').onclick = (e) => { const ed = e.target.closest('[data-edit]'), de = e.target.closest('[data-del]'), ad = e.target.closest('[data-add]'); if (ad) { const [t, f, , init] = map[ad.dataset.add]; return open(ad.dataset.add, t, f, null, init); } const r = recOf(P, (ed || de)?.dataset[ed ? 'edit' : 'del']); if (!r) return; const [t, f, w] = map[r.kind]; ed ? open(r.kind, t, f, r) : BU.del(r.id, w(r)); };
+}
+const VIEW = {
+    ready(P) {
+        const l = BI.readiness(P, P.latest);
+        $('main').innerHTML = table(['Dữ liệu', 'Đã có', '', 'Dùng để tính', ''], l.map(r => [esc(r.name), `${r.have}/${r.need} ${esc(r.unit)}`, `<span class="meter" role="img" aria-label="${Math.round(r.pct)}%"><i style="width:${r.pct}%"></i></span>`, esc(r.use), r.pct < 100 ? `<a class="bi-link" href="${esc(r.href)}">Bổ sung</a>` : '<span class="pill pill--green">✓ Đủ</span>']), 'wrap') + `<p class="bi-note">Chỉ số thiếu dữ liệu sẽ hiện "Chưa đủ dữ liệu" kèm lý do, không tự coi là 0. Nên nhập trước: tiền thuê toà, rồi tiền điện, nước và nhân công của một tháng.</p>`;
+    },
+    profile(P) {
+        $('main').innerHTML = table(['Toà nhà', 'Hình thức', 'Khu vực', 'Phân khúc', 'Tiền thuê toà', 'Hạn thuê', 'Vốn đầu tư', 'Khoản vay', ''], P.ids.map(b => { const p = P.prof.get(b); return [esc(P.name(b)), p ? (p.model === 'own' ? 'Sở hữu' : 'Thuê lại') : '–', esc(p?.district || '–'), esc(p?.segment || '–'), m(p?.lease_rent), d(p?.lease_end), m(p?.capex), m(p?.loan), (p ? canEdit : canAdd) ? `<button type="button" class="btn btn--ghost btn--sm" data-b="${esc(b)}">${p ? 'Sửa' : 'Nhập'}</button>` : ''];
+        })) + '<p class="bi-note">Dùng cho cảnh báo hết hạn thuê toà, ROI, hoàn vốn và bộ lọc khu vực, phân khúc.</p>';
+        $('main').onclick = (e) => { const b = e.target.closest('[data-b]')?.dataset.b; if (b) BU.form({ title: 'Hồ sơ ' + P.name(b), fields: PROFILE, value: P.prof.get(b) || { model: 'lease' }, save: async (v) => { await BU.put('profile', b, v); await done('Đã lưu hồ sơ toà nhà'); } }); };
+    },
+    budget(P) {
+        $('main').innerHTML = (canAdd ? '<p style="margin-bottom:12px"><button type="button" class="btn btn--primary" data-add="budget">+ Nhập ngân sách</button></p>' : '') + table(['Áp dụng cho', 'Năm', 'Doanh thu', 'Chi phí', 'Lấp đầy', ''], P.rec('budget').sort((a, b) => b.data.year - a.data.year).map(r => [esc(bname(P, r.building_id)), r.data.year, m(r.data.revenue), m(r.data.expense), r.data.occ ? r.data.occ + '%' : '–', btns(r.id)])) + '<p class="bi-note">Ngân sách năm được chia đều cho 12 tháng. Khi xem toàn doanh nghiệp, bản chung được dùng trước; không có thì cộng ngân sách của đủ các toà.</p>';
+        acts(P, { budget: ['Ngân sách năm', BUDGET(P), r => `ngân sách ${r.data.year} của ${bname(P, r.building_id)}`, { year: new Date().getFullYear() }] });
+    },
+    marketing(P) {
+        const by = (a, b) => b.data.period.localeCompare(a.data.period);
+        $('main').innerHTML = `<div class="fin-head"><h2 class="bi-sec" style="margin:0">Số liệu marketing</h2>${canAdd ? '<button type="button" class="btn btn--primary btn--sm" data-add="marketing">+ Thêm</button>' : ''}</div>` + table(['Tháng', 'Kênh', 'Toà nhà', 'Chi phí', 'Liên hệ', 'Ký', ''], P.rec('marketing').sort(by).map(r => [U.mk(r.data.period), esc(r.data.channel), esc(r.building_id ? P.name(r.building_id) : 'Chung'), m(r.data.cost), r.data.leads ?? '–', r.data.signed ?? '–', btns(r.id)]))
+            + `<div class="fin-head" style="margin-top:22px"><h2 class="bi-sec" style="margin:0">Khảo sát khách</h2>${canAdd ? '<button type="button" class="btn btn--primary btn--sm" data-add="survey">+ Thêm</button>' : ''}</div>` + table(['Tháng', 'Toà nhà', 'Người trả lời', 'CSAT', 'NPS', ''], P.rec('survey').sort(by).map(r => [U.mk(r.data.period), esc(r.building_id ? P.name(r.building_id) : 'Chung'), r.data.answers, r.data.csat ?? '–', r.data.nps ?? '–', btns(r.id)])) + '<p class="bi-note">Chi phí nhập ở đây chỉ để tính hiệu quả từng kênh. Khoản chi thật vẫn ghi ở Sổ thu chi, loại Marketing.</p>';
+        const now = P.D.today.slice(0, 7); acts(P, { marketing: ['Số liệu marketing', MK(P), r => `số liệu kênh ${r.data.channel} tháng ${U.mk(r.data.period)}`, { period: now }], survey: ['Kết quả khảo sát', SV(P), r => `khảo sát tháng ${U.mk(r.data.period)}`, { period: now }] });
+    },
+    targets(P) {
+        const c = P.cfg, dis = canAdd && canEdit ? '' : 'disabled', n = (path, label, v, hint = '') => `<label class="field"><span class="field__label">${esc(label)}</span><input class="field__input" type="number" step="any" data-p="${path}" value="${v ?? ''}" ${dis}/>${hint ? `<span class="field__hint">${esc(hint)}</span>` : ''}</label>`, sec = (t, s, b) => `<div class="form-section"><div class="form-section__title">${t}</div><div class="form-section__sub">${s}</div>${b}</div>`;
+        const scope = VIEW.scope || '', T = Object.keys(c.targets), tv = (k, i) => scope ? c.by_building[scope]?.[k]?.[i] ?? '' : c.targets[k][i];
+        $('main').innerHTML = `<form id="cf" novalidate>` + sec('Doanh nghiệp', 'Số căn mục tiêu dùng để theo dõi quy mô. Tiền mặt dùng để cảnh báo thiếu tiền.', `<div class="weights">${n('company.target_units', 'Số căn mục tiêu', c.company.target_units)}<label class="field"><span class="field__label">Tiền mặt hiện có (₫)</span><input class="field__input" data-money inputmode="numeric" data-p="company.cash" value="${c.company.cash == null || c.company.cash === '' ? '' : Math.round(c.company.cash).toLocaleString('vi-VN')}" ${dis}/></label>${n('company.tax_rate', 'Thuế trên doanh thu (%)', c.company.tax_rate, 'Hỏi kế toán, để trống nếu chưa rõ')}</div>`)
+            + sec('Mục tiêu và ngưỡng', 'Lấp đầy 90% và ngưỡng 85% là yêu cầu của chủ doanh nghiệp. Các mức còn lại là mức khởi tạo nội bộ để chấm điểm, không phải chuẩn ngành, nên chỉnh theo thực tế.', `<label class="field" style="max-width:280px;margin-bottom:12px"><span class="field__label">Áp dụng cho</span><select class="field__select" id="scope"><option value="">Tất cả toà nhà</option>${P.D.buildings.map(b => `<option value="${esc(b.id)}" ${b.id === scope ? 'selected' : ''}>${esc(b.name)}${c.by_building[b.id] ? ' (có mức riêng)' : ''}</option>`).join('')}</select></label>`
+                + table(['Chỉ số', 'Mục tiêu', 'Ngưỡng nghiêm trọng'], T.map(k => { const q = BI.KPI.get(k), inp = (i) => `<input class="field__input" style="width:110px;display:inline-block" type="number" step="any" aria-label="${esc(q.vi)} ${i ? 'ngưỡng' : 'mục tiêu'}" data-t="${k}" data-i="${i}" value="${tv(k, i)}" placeholder="${c.targets[k][i]}" ${dis}/> ${esc(q.unit)}`; return [`${esc(q.vi)} <span class="cell-muted">(${q.dir < 0 ? 'càng thấp càng tốt' : 'càng cao càng tốt'})</span>`, inp(0), inp(1)]; })))
+            + sec('Trọng số điểm hiệu quả', 'Hệ thống tự quy về 100%.', `<div class="weights">${Object.keys(c.weights).map(k => n('weights.' + k, BI.GROUPS[k], c.weights[k])).join('')}${n('min_complete', 'Đủ dữ liệu tối thiểu để xếp loại (%)', c.min_complete)}</div>`)
+            + sec('Ngưỡng cảnh báo sớm', 'Vượt ngưỡng thì hiện ở trang Hiệu quả kinh doanh. Website chưa gửi email hay tin nhắn.', `<div class="weights">${Object.entries({ occ_min: 'Lấp đầy dưới (%)', vacant_days: 'Phòng trống quá (ngày)', revenue_drop: 'Doanh thu giảm quá (%)', budget_over: 'Chi phí vượt ngân sách (%)', loss_months: 'Lỗ liên tục (tháng)', overdue_days: 'Nợ quá hạn (ngày)', lease_end_days: 'Thuê toà còn dưới (ngày)', contract_end_days: 'Hợp đồng khách còn dưới (ngày)', index_low: 'Chỉ số giá thấp hơn', index_high: 'Chỉ số giá cao hơn', roi_min: 'ROI năm dưới (%)' }).map(([k, t]) => n('alerts.' + k, t, c.alerts[k])).join('')}</div>`)
+            + sec('Cách tính', 'Toà nào thiếu một loại chi bắt buộc trong tháng thì không tính lợi nhuận tháng đó.', `<fieldset class="field fin-cats" style="margin-bottom:14px"><legend class="field__label">Chi phí bắt buộc</legend><div>${BI.OP.map(k => `<label class="pick"><input type="checkbox" data-req value="${k}" ${c.required_costs.includes(k) ? 'checked' : ''} ${dis}/><span>${esc(BI.CAT[k][0])}</span></label>`).join('')}</div></fieldset><div class="weights">${n('raise_cap', 'Mức tăng giá tối đa khi gợi ý (%)', c.raise_cap)}${n('elasticity', 'Lấp đầy đổi khi giá tăng 1% (%)', c.elasticity, 'Giả định, chưa đo từ dữ liệu')}</div>`)
+            + (dis ? '' : '<div class="form-actions"><button class="btn btn--primary">Lưu mục tiêu</button></div>') + '</form>';
+        $('scope').onchange = (e) => { VIEW.scope = e.target.value; VIEW.targets(P); }; // đổi phạm vi: nạp lại, chưa lưu thì bỏ
+        $('cf').onsubmit = async (e) => {
+            e.preventDefault(); const out = JSON.parse(JSON.stringify(c)), val = (i) => i.value.trim() === '' ? null : i.matches('[data-money]') ? BU.money(i.value) : Number(i.value), OPT = ['company.cash', 'company.tax_rate'];
+            for (const i of $('cf').querySelectorAll('[data-p]')) { const v = val(i), p = i.dataset.p.split('.'); if ((v === null && !OPT.includes(i.dataset.p)) || (v !== null && (!isFinite(v) || (v < 0 && i.dataset.p !== 'elasticity')))) { i.focus(); return AG.toast('Còn ô trống hoặc số không hợp lệ', 'error'); } if (p[1]) out[p[0]][p[1]] = v; else out[p[0]] = v; }
+            const t = {}; for (const i of $('cf').querySelectorAll('[data-t]')) { (t[i.dataset.t] = t[i.dataset.t] || [null, null])[+i.dataset.i] = val(i); }
+            for (const [k, [a, b]] of Object.entries(t)) { if (scope && a === null && b === null) { delete t[k]; continue; } const g = [a ?? c.targets[k][0], b ?? c.targets[k][1]]; if ((!scope && (a === null || b === null)) || (BI.KPI.get(k).dir < 0 ? g[0] >= g[1] : g[0] <= g[1])) return AG.toast(`${BI.KPI.get(k).vi}: mục tiêu phải tốt hơn ngưỡng nghiêm trọng`, 'error'); t[k] = g; }
+            if (scope) { if (Object.keys(t).length) out.by_building[scope] = t; else delete out.by_building[scope]; } else out.targets = t;
+            if (!U.sum(Object.values(out.weights))) return AG.toast('Tổng trọng số phải lớn hơn 0', 'error'); if (!(out.alerts.loss_months >= 1)) return AG.toast('Số tháng lỗ liên tục phải từ 1', 'error');
+            out.required_costs = [...$('cf').querySelectorAll('[data-req]:checked')].map(i => i.value); if (!out.required_costs.length) return AG.toast('Cần chọn ít nhất một loại chi phí bắt buộc', 'error');
+            try { await BU.put('config', null, out); await done('Đã lưu mục tiêu'); } catch (x) { BU.err(x); }
+        };
+    },
+    dict(P) {
+        const row = (k) => { const t = P.cfg.targets[k.code]; return [`<b>${esc(k.code)}</b>`, `${esc(k.vi)}<br><span class="cell-muted">${esc(k.en)}</span>`, `${esc(k.formula)}<br><span class="cell-muted">${esc(k.purpose)}</span>`, esc(k.unit || '–'), esc(k.source), t ? `${k.dir < 0 ? '≤' : '≥'} ${esc(fmt(t[0], k.unit))}<br><span class="cell-muted">ngưỡng ${esc(fmt(t[1], k.unit))}</span>` : '–', esc(k.owner), esc(k.missing), esc(k.action)]; };
+        $('main').innerHTML = `<label class="field" style="max-width:340px;margin-bottom:12px"><span class="field__label">Tìm chỉ số</span><input class="field__input" id="q" type="search"/></label><div id="list"></div><p class="bi-note">Mọi chỉ số tính theo tháng và tính lại mỗi lần mở trang. Đơn vị đếm là căn-tháng.</p>`;
+        const draw = () => { const q = $('q').value.trim().toLowerCase(), l = BI.K.filter(k => !q || [k.code, k.vi, k.en, k.formula].join(' ').toLowerCase().includes(q)); $('list').innerHTML = Object.entries(BI.GROUPS).map(([g, t]) => { const x = l.filter(k => k.group === g); return x.length ? `<h2 class="bi-sec">${esc(t)}</h2>` + table(['Mã', 'Tên', 'Công thức, mục đích', 'Đơn vị', 'Nguồn', 'Mục tiêu', 'Phụ trách', 'Khi thiếu dữ liệu', 'Khi lệch mục tiêu'], x.map(row), 'wrap') : ''; }).join('') || none('Không tìm thấy chỉ số'); }; $('q').oninput = draw; draw();
+    },
+};
+function render(P) { BU.tabs($("tabs"), TABS, tab, (t) => { tab = t; history.replaceState(null, "", "?tab=" + t); render(BU.P); }); $("main").onclick = null; VIEW[tab](P); }
+BU.start({ empty: true, render });
+</script>
+</body></html>

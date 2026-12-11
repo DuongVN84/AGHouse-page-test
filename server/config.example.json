@@ -6,5 +6,23 @@
   "password": "",
   "psql": "C:/Program Files/PostgreSQL/16/bin/psql.exe",
   "web_port": 8088,
-  "cccd_key": ""
+  "persistent_sql": true,
+  "cccd_key": "",
+  "zalo": {
+    "enabled": true,
+    "mode": "mock",
+    "app_id": "",
+    "app_secret": "",
+    "oa_secret_key": "",
+    "public_url": "",
+    "worker_port": 8090,
+    "mock_port": 8091,
+    "token_key": ""
+  },
+  "telegram": {
+    "enabled": true,
+    "mode": "mock",
+    "bot_token": "",
+    "mock_port": 8094
+  }
 }

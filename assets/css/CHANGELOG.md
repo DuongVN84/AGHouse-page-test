@@ -11,6 +11,34 @@ Quy ước số phiên bản: `X.0.0` thiết kế lại / đổi bảng màu ·
 
 <!-- releases -->
 
+## [3.0.0] - 2026-12-10
+- Chủ đề "Biển & Nắng": bảng màu thương hiệu #209FBD · #A6D9E5 · #FFD467 · #FDB666 trên nền trắng, phẳng, bỏ hiệu ứng sơn/vân.
+- Màu theo khối: tiền = cam đào, con người = vàng nắng, còn lại = xanh biển; màu trạng thái (xanh lá/vàng hổ phách/đỏ) tách riêng.
+- Sidebar trắng, mục đang mở tô xanh; topbar có dải 4 màu thương hiệu; logo mới (mái nhà ^, mặt trời vàng).
+- Dashboard mới: 5 KPI so với tháng trước, xu hướng 12 tháng, cơ cấu doanh thu, tình hình thu tiền, so sánh và bảng hiệu quả theo toà.
+- Màu biểu đồ --c1…--c4 đã kiểm tra phân biệt cho người mù màu.
+
+
+## [2.6.0] - 2026-12-09
+- Phan tich kinh doanh: bieu do, the chi so, bao cao
+
+
+## [2.5.0] - 2026-12-08
+- Thu chi: so thu chi, bao cao theo toa nha, xuat du lieu
+
+
+## [2.4.0] - 2026-12-08
+- Thêm hộp xác nhận xoá và ma trận phân quyền
+
+
+## [2.3.1] - 2026-12-08
+- Điện thoại: thẻ toà nhà xếp một hàng, vuốt ngang để chọn
+
+
+## [2.3.0] - 2026-12-08
+- Thêm giao diện khách thuê: danh sách theo toà nhà, hồ sơ khách, tạm trú, công tắc bật tắt
+
+
 ## [2.2.0] - 2026-12-08
 - Thêm giao diện quản lý hợp đồng: soạn thảo kèm xem trước A4, mẫu hợp đồng, menu con; sửa cuộn ngang trên điện thoại
 

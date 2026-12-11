@@ -1,14 +1,14 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Điện nước — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="utilities">
 <div class="page-head">
     <div><h1 id="pageTitle">Ghi điện nước</h1><div class="sub">Nhập chỉ số đầu và cuối của từng phòng.</div></div>
     <div class="page-head__actions">
         <select id="buildingSel" class="field__select" style="width:auto"></select>
-        <button class="btn btn--primary" id="saveBtn">💾 Lưu tất cả</button>
+        <button class="btn btn--primary" id="saveBtn" data-can="utilities:edit">💾 Lưu tất cả</button>
     </div>
 </div>
 <div class="table-wrap">
@@ -22,11 +22,11 @@
     </table>
 </div>
 
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
 let currentBuilding = null;
 async function loadBuildings() {
@@ -45,26 +45,26 @@ async function loadRooms() {
         AG.api(`/utilities/readings?building_id=${bq}&month=${MONTH}&year=${YEAR}`),
         AG.api(`/utilities/readings?building_id=${bq}&month=${PREV.getMonth()+1}&year=${PREV.getFullYear()}`),
     ]);
-    const rooms = data.data || data;
+    const rooms = (data.data || data).filter(r => !r.parts); // phòng gộp không có đồng hồ riêng: ghi ở từng phòng con, hoá đơn tự cộng
     const find = (list, id) => list.find(x => String(x.room_id) === String(id));
     const v = (x) => (x === null || x === undefined || x === '') ? '' : AG.esc(x);
     document.getElementById('tbody').innerHTML = rooms.map(r => {
         const c = find(cur, r.id), p = find(prev, r.id);
         // Chỉ số đầu tháng này mặc định = chỉ số cuối tháng trước
         // Khách vào trong tháng (hoặc chưa có số tháng trước) → lấy số đầu ghi trên hợp đồng
-        const k = r.active_contract, fresh = !p || (k?.start_date || '').slice(0, 7) === `${YEAR}-${String(MONTH).padStart(2, '0')}`;
+        const k = r.group ? null : r.active_contract, fresh = !p || (k?.start_date || '').slice(0, 7) === `${YEAR}-${String(MONTH).padStart(2, '0')}`;
         const es = c ? c.elec_start : (fresh ? k?.initial_elec : null) ?? p?.elec_end;
         const ws = c ? c.water_start : (fresh ? k?.initial_water : null) ?? p?.water_end;
         return `
         <tr data-room="${AG.esc(r.id)}">
-            <td class="cell-strong">${AG.esc(r.code)}</td>
+            <td class="cell-strong">${AG.esc(r.code)}${r.group ? `<div class="cell-muted" style="font-weight:400">Thuê gộp ${AG.esc(r.group.code)}</div>` : ''}</td>
             <td>${r.active_contract?.tenant?.name ? AG.esc(r.active_contract.tenant.name) : '<span class="cell-muted">Trống</span>'}</td>
             <td><input type="number" name="elec_start" class="field__input" style="width:100px" value="${v(es)}"/></td>
             <td><input type="number" name="elec_end" class="field__input" style="width:100px" value="${v(c?.elec_end)}"/></td>
             <td class="used-elec cell-muted">—</td>
             <td><input type="number" name="water_start" class="field__input" style="width:100px" value="${v(ws)}"/></td>
             <td><input type="number" name="water_end" class="field__input" style="width:100px" value="${v(c?.water_end)}"/></td>
-            <td><input type="number" name="num_persons" class="field__input" style="width:80px" value="${v(c?.num_persons || r.active_contract?.num_tenants || 1)}"/></td>
+            <td><input type="number" name="num_persons" class="field__input" style="width:80px" value="${v(c?.num_persons || (r.group ? '' : r.active_contract?.num_tenants || 1))}"${r.group ? ' placeholder="Theo HĐ" title="Số người tính theo hợp đồng của phòng gộp"' : ''}/></td>
         </tr>`;
     }).join('');
     document.querySelectorAll('[data-room]').forEach(tr => recalc(tr));
@@ -100,6 +100,8 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     if (bad.length) return AG.toast(`${bad.length} phòng có chỉ số cuối nhỏ hơn chỉ số đầu`, 'error');
     await AG.api('/utilities/readings', { method: 'POST', body: { month: MONTH, year: YEAR, readings } });
     AG.toast(`Đã lưu ${readings.length} chỉ số`, 'success');
+    // Hoá đơn nháp tháng này đã lập trước khi ghi / sửa chỉ số → đề nghị tính lại tiền điện nước
+    await AG.offerRecalc({ building_id: currentBuilding, month: MONTH, year: YEAR }, ['elec', 'water'], `Ghi chỉ số điện nước tháng ${MONTH}/${YEAR}`);
 });
 document.getElementById('pageTitle').textContent = `Ghi điện nước tháng ${MONTH}/${YEAR}`;
 loadBuildings();

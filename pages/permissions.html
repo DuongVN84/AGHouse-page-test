@@ -1,14 +1,14 @@
 <!DOCTYPE html><html lang="vi"><head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Phân quyền — AG^House.vn</title>
-<link rel="stylesheet" href="../assets/styles.css?v=202612081106"/>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
 </head><body data-active="permissions">
 <div class="page-head">
     <div><h1>Phân quyền</h1>
-    <div class="sub">Quản lý người dùng, vai trò và ma trận quyền chi tiết.</div></div>
+    <div class="sub">Tài khoản, vai trò và quyền xem, thêm, sửa, xoá của từng người.</div></div>
     <div class="page-head__actions">
-        <button class="btn btn--primary" onclick="AG.openModal('userModal')">+ Thêm người dùng</button>
+        <button class="btn btn--primary" id="addUser">+ Thêm người dùng</button>
     </div>
 </div>
 
@@ -23,8 +23,7 @@
 <section id="sect-users">
     <div class="table-wrap">
         <table class="data">
-            <thead><tr><th>Tên</th><th>Email</th><th>Vai trò</th>
-                <th>Phạm vi</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th><th></th></tr></thead>
+            <thead><tr><th>Tên</th><th>Email</th><th>Vai trò</th><th>Quyền</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th><th></th></tr></thead>
             <tbody id="usersBody"><tr><td colspan="7" style="text-align:center;padding:40px">Đang tải…</td></tr></tbody>
         </table>
     </div>
@@ -33,101 +32,195 @@
 <section id="sect-roles" style="display:none"><div id="rolesList"></div></section>
 
 <section id="sect-matrix" style="display:none">
-    <div class="table-wrap"><table class="data" id="matrixTable"><thead></thead><tbody></tbody></table></div>
+    <div class="perm-bar">
+        <label class="field"><span class="field__label">Phân quyền cho</span><select id="subject" class="field__select"></select></label>
+        <label class="switch-line" id="ownBox"><input type="checkbox" class="switch" id="own"/><span>Đặt quyền riêng cho người này</span></label>
+    </div>
+    <p class="cell-muted" id="subjectInfo" style="margin-bottom:10px"></p>
+    <div class="table-wrap"><table class="data perm"><thead id="mHead"></thead><tbody id="mBody"></tbody></table></div>
+    <div id="mWarn"></div>
+    <div class="perm-foot" id="mFoot">
+        <span class="cell-muted" id="mState" aria-live="polite"></span>
+        <button type="button" class="btn btn--ghost" id="mSuggest">Dùng bộ quyền gợi ý</button>
+        <button type="button" class="btn btn--ghost" id="mUndo">Bỏ thay đổi</button>
+        <button type="button" class="btn btn--primary" id="mSave">Lưu phân quyền</button>
+    </div>
 </section>
 
 <div class="modal" id="userModal">
-    <div class="modal__dialog">
+    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="userTitle">
         <div class="modal__head">
-            <h3>Thêm người dùng</h3>
-            <button class="modal__close" onclick="AG.closeModal('userModal')">×</button>
+            <h3 id="userTitle">Thêm người dùng</h3>
+            <button type="button" class="modal__close" aria-label="Đóng" onclick="AG.closeModal('userModal')">×</button>
         </div>
-        <form id="userForm">
+        <form id="userForm" autocomplete="off">
             <div class="form-grid form-grid--2">
-                <div class="field"><label class="field__label">Họ tên <span class="req">*</span></label><input name="name" required class="field__input"/></div>
-                <div class="field"><label class="field__label">Email <span class="req">*</span></label><input type="email" name="email" required class="field__input"/></div>
-                <div class="field"><label class="field__label">Mật khẩu <span class="req">*</span></label><input type="password" name="password" required minlength="8" class="field__input"/></div>
-                <div class="field"><label class="field__label">Vai trò <span class="req">*</span></label><select name="role_id" id="roleSel" required class="field__select"></select></div>
+                <label class="field"><span class="field__label">Họ tên <span class="req">*</span></span><input name="name" required maxlength="100" class="field__input"/></label>
+                <label class="field"><span class="field__label">Email <span class="req">*</span></span><input type="email" name="email" required maxlength="150" class="field__input"/></label>
+                <label class="field"><span class="field__label" id="pwLabel">Mật khẩu</span><input type="password" name="password" minlength="8" autocomplete="new-password" class="field__input"/><span class="field__hint" id="pwHint"></span></label>
+                <label class="field"><span class="field__label">Vai trò <span class="req">*</span></span><select name="role_id" id="roleSel" required class="field__select"></select><span class="field__hint" id="roleHint"></span></label>
             </div>
+            <label class="switch-line" id="activeBox" style="justify-content:flex-start"><input type="checkbox" class="switch" name="is_active"/><span>Cho phép đăng nhập</span></label>
             <div class="form-actions">
                 <button type="button" class="btn btn--ghost" onclick="AG.closeModal('userModal')">Huỷ</button>
-                <button type="submit" class="btn btn--primary">Tạo</button>
+                <button type="submit" class="btn btn--primary" id="userSave">Tạo</button>
             </div>
         </form>
     </div>
 </div>
 
-<script src="../assets/master-raw.js?v=202612081106"></script>
-<script src="../assets/master-import.js?v=202612081106"></script>
-<script src="../assets/mock-db.js?v=202612081106"></script>
-<script src="../assets/aghouse.js?v=202612081106"></script>
-<script src="../assets/layout.js?v=202612081106"></script>
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
 <script>
-let roles = [], perms = [];
-async function loadAll() {
-    const [u, r, p] = await Promise.all([
-        AG.api('/permissions/users'), AG.api('/permissions/roles'), AG.api('/permissions/list'),
-    ]);
-    roles = r.data; perms = p.data;
-    renderUsers(u.data.data || u.data);
-    renderRoles(); renderMatrix();
-    document.getElementById('roleSel').innerHTML = roles.map(r => `<option value="${AG.esc(r.id)}">${AG.esc(r.name)}</option>`).join('');
+const $ = (id) => document.getElementById(id), N = MockDB.MODULE_NAMES, A = MockDB.ACTION_NAMES, admin = MockDB.isAdmin();
+// Ô nào có trong ma trận và cấp những quyền gì. Ô không có tính năng tương ứng thì không hiện để tránh hiểu nhầm.
+const both = ['create', 'edit'];
+const GRID = {
+    dashboard: { view: ['view'] },
+    buildings: { view: ['view'], create: ['create'], edit: ['edit'], delete: ['delete'] },
+    contracts: { view: ['view'], create: ['create'], edit: ['edit'], hint: 'Sửa gồm gia hạn, kết thúc, huỷ cọc, xoá bản nháp và xem số căn cước' },
+    tenants: { view: ['view'], create: ['create'], edit: ['edit'], delete: ['delete'], export: ['export'] },
+    tamtru: { view: ['view'], edit: both, hint: 'Sửa là ghi nhận đã đăng ký, đã xoá tạm trú' },
+    invoices: { view: ['view'], create: ['create'], edit: ['edit'], hint: 'Thêm là tạo hoá đơn tháng. Sửa là kiểm tra, ghi thu, gửi khách, sửa số tiền hoá đơn. Sửa luôn chỉ số điện nước khi sửa hoá đơn cần thêm quyền Sửa ở Điện nước' },
+    utilities: { view: ['view'], edit: both, hint: 'Sửa là ghi chỉ số' },
+    issues: { view: ['view'], create: ['create'], edit: ['edit'] },
+    vehicles: { view: ['view'], edit: both, hint: 'Sửa là thêm, bỏ xe trong hồ sơ khách' },
+    finance: { view: ['view'], create: ['create'], edit: ['edit'], delete: ['delete'], export: ['export'], hint: 'Xuất file gồm trang Xuất dữ liệu. Mỗi loại dữ liệu vẫn cần quyền xem mục đó' },
+    analytics: { view: ['view'], create: ['create'], edit: ['edit'], delete: ['delete'], export: ['export'], hint: 'Xem là thấy doanh thu, chi phí và lợi nhuận của mọi toà. Sửa gồm duyệt kế hoạch hành động' },
+    zalo: { view: ['view'], create: ['create'], edit: ['edit'], delete: ['delete'], hint: 'Áp dụng cho cả Zalo và Telegram. Xem là đọc hộp thư. Thêm là trả lời khách, tạo mã liên kết. Sửa là phân công, duyệt thông báo, liên kết, đánh dấu đã báo trực tiếp. Xoá là huỷ thông báo, gỡ liên kết. Kết nối OA và cài đặt chỉ quản trị làm được. Chỉ dùng khi chạy máy chủ PostgreSQL' },
+    permissions: { view: ['view'], hint: 'Chỉ quản trị được thay đổi' },
+    settings: { view: ['view'], edit: ['edit'], hint: 'Sửa gồm thông tin chủ nhà' },
+};
+// Thao tác ghi sang mục khác nên cần thêm quyền ở mục đó
+const DEPS = [
+    ['contracts:create', 'Thêm hợp đồng', ['buildings:edit', 'tenants:create', 'tenants:edit']],
+    ['contracts:edit', 'Sửa, kết thúc hợp đồng', ['buildings:edit', 'tenants:edit', 'tamtru:create', 'tamtru:edit']],
+    ['tenants:delete', 'Xoá khách có gửi xe', ['vehicles:create', 'vehicles:edit']],
+];
+let roles = [], users = [], cur = null, saved = new Set(), draft = new Set(), ownSaved = false, editId = null;
+const sameId = (a, b) => String(a) === String(b), eq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+const roleOf = (u) => roles.find(r => sameId(r.id, u.role_id));
+const dirty = () => !!cur && ((cur.kind === 'users' && $('own').checked !== ownSaved) || !eq(saved, draft));
+
+async function loadAll(keep) {
+    const [u, r] = await Promise.all([AG.api('/permissions/users'), AG.api('/permissions/roles')]);
+    users = u.data.data; roles = r.data;
+    $('roleSel').innerHTML = roles.map(r => `<option value="${AG.esc(r.id)}">${AG.esc(r.name)}</option>`).join('');
+    $('subject').innerHTML = `<optgroup label="Vai trò">${roles.map(r => `<option value="roles/${AG.esc(r.id)}">${AG.esc(r.name)}</option>`).join('')}</optgroup>
+        <optgroup label="Người dùng">${users.map(u => `<option value="users/${AG.esc(u.id)}">${AG.esc(u.name)} (${AG.esc(u.email)})</option>`).join('')}</optgroup>`;
+    renderUsers(); renderRoles();
+    const first = roles.find(r => !r.is_admin) || roles[0];
+    pick(keep && [...$('subject').options].some(o => o.value === keep) ? keep : 'roles/' + first.id);
 }
-function renderUsers(users) {
-    document.getElementById('usersBody').innerHTML = users.map(u => `
-        <tr>
-            <td class="cell-strong">${AG.esc(u.name)}</td>
-            <td class="cell-muted">${AG.esc(u.email)}</td>
-            <td><span class="pill pill--blue">${AG.esc(u.role?.name || '—')}</span></td>
-            <td>${ {all:'Tất cả', region:'Khu vực', building:'Toà'}[u.role?.scope_type] || '—' }</td>
-            <td>${u.is_active ? '<span class="pill pill--green">Hoạt động</span>' : '<span class="pill pill--grey">Ngừng</span>'}</td>
+function renderUsers() {
+    $('usersBody').innerHTML = users.map(u => {
+        const id = AG.esc(u.id), r = roleOf(u);
+        return `<tr>
+            <td class="cell-strong">${AG.esc(u.name)}</td><td class="cell-muted">${AG.esc(u.email)}</td>
+            <td><span class="pill pill--blue">${AG.esc(r?.name || 'Chưa có')}</span></td>
+            <td>${r?.is_admin ? 'Toàn quyền' : u.perms ? '<span class="pill pill--amber">Quyền riêng</span>' : 'Theo vai trò'}</td>
+            <td>${u.is_active !== false ? '<span class="pill pill--green">Hoạt động</span>' : '<span class="pill pill--grey">Đã khoá</span>'}</td>
             <td>${AG.fmt.date(u.last_login_at)}</td>
-            <td><div class="row-act"><button title="Sửa">✎</button></div></td>
-        </tr>
-    `).join('');
-}
-function renderRoles() {
-    document.getElementById('rolesList').innerHTML = roles.map(r => `
-        <div class="card" style="margin-bottom:12px">
-            <div style="display:flex;align-items:center;justify-content:space-between">
-                <div>
-                    <div style="font-weight:700;font-size:16px">${AG.esc(r.name)}</div>
-                    <div class="cell-muted" style="font-size:13px;margin-top:4px">
-                        ${AG.esc(r.description || '')} · Phạm vi: <strong>${ {all:'Toàn hệ thống', region:'Khu vực', building:'Toà được gán'}[r.scope_type] }</strong>
-                    </div>
-                    <div style="margin-top:8px">
-                        ${(r.permissions || []).slice(0, 8).map(p => `<span class="chip" style="background:var(--bg-app);color:var(--text-700);cursor:default">${p.module}:${p.action}</span>`).join('')}
-                        ${r.permissions?.length > 8 ? `<span class="chip" style="background:var(--bg-app);color:var(--text-500);cursor:default">+${r.permissions.length - 8} khác</span>` : ''}
-                    </div>
-                </div>
-                ${r.is_system ? '<span class="pill pill--pink">Mặc định</span>' : ''}
-            </div>
-        </div>
-    `).join('');
-}
-function renderMatrix() {
-    const modules = [...new Set(perms.map(p => p.module))];
-    const actions = [...new Set(perms.map(p => p.action))];
-    document.querySelector('#matrixTable thead').innerHTML = '<tr><th>Module</th>' +
-        actions.map(a => `<th style="text-align:center">${a}</th>`).join('') + '</tr>';
-    document.querySelector('#matrixTable tbody').innerHTML = modules.map(m => {
-        return `<tr><td class="cell-strong">${m}</td>` +
-            actions.map(a => `<td style="text-align:center">✓</td>`).join('') + '</tr>';
+            <td><div class="btn-row"><button type="button" class="btn btn--ghost btn--sm" onclick="show('users/${id}')">${admin && !r?.is_admin ? 'Phân quyền' : 'Xem quyền'}</button>${admin ? `<button type="button" class="btn btn--ghost btn--sm" onclick="editUser('${id}')">Sửa</button>` : ''}</div></td></tr>`;
     }).join('');
 }
-document.querySelectorAll('[data-sect]').forEach(t => t.addEventListener('click', () => {
-    document.querySelectorAll('[data-sect]').forEach(x => x.classList.remove('is-on'));
-    t.classList.add('is-on');
-    ['users','roles','matrix'].forEach(s =>
-        document.getElementById('sect-'+s).style.display = s === t.dataset.sect ? '' : 'none');
-}));
-document.getElementById('userForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
+function renderRoles() {
+    $('rolesList').innerHTML = roles.map(r => {
+        const mine = users.filter(u => sameId(u.role_id, r.id)), mods = Object.keys(GRID).filter(m => r.perms.includes(m + ':view'));
+        return `<div class="card" style="margin-bottom:12px"><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+            <div style="flex:1 1 260px"><div style="font-weight:700;font-size:16px">${AG.esc(r.name)}</div>
+                <div class="cell-muted" style="font-size:13px;margin-top:4px">${mine.length ? AG.esc(mine.map(u => u.name).join(', ')) : 'Chưa có người dùng nào'}</div>
+                <div style="margin-top:6px;font-size:13px">${r.is_admin ? 'Toàn quyền, không giới hạn' : mods.length ? 'Xem được: ' + AG.esc(mods.map(m => N[m]).join(', ')) : 'Chưa được cấp quyền nào'}</div></div>
+            <button type="button" class="btn btn--ghost" onclick="show('roles/${AG.esc(r.id)}')">${admin && !r.is_admin ? 'Sửa quyền' : 'Xem quyền'}</button></div></div>`;
+    }).join('');
+}
+
+/* ---------- Ma trận ---------- */
+function pick(v) {
+    const [kind, id] = v.split('/'), rec = (kind === 'roles' ? roles : users).find(x => sameId(x.id, id)), role = kind === 'roles' ? rec : roleOf(rec);
+    cur = { key: v, kind, rec, role, locked: !admin || !role || role.is_admin }; $('subject').value = v;
+    ownSaved = kind === 'users' && !role?.is_admin && !!rec.perms;
+    saved = new Set(ownSaved ? rec.perms : role?.perms || []); draft = new Set(saved);
+    $('own').checked = ownSaved; $('own').disabled = cur.locked; $('ownBox').style.display = kind === 'users' && !role?.is_admin ? '' : 'none';
+    renderMatrix();
+}
+function renderMatrix() {
+    const { kind, rec, role } = cur, acts = Object.keys(A), off = cur.locked || (kind === 'users' && !$('own').checked), base = new Set(role?.perms || []);
+    const follow = kind === 'roles' ? users.filter(u => sameId(u.role_id, rec.id) && !u.perms) : [], own = kind === 'roles' ? users.filter(u => sameId(u.role_id, rec.id) && u.perms) : [];
+    $('subjectInfo').textContent = role?.is_admin ? 'Vai trò quản trị luôn có đủ quyền và không giới hạn được.'
+        : kind === 'users' ? ($('own').checked ? `Quyền riêng của ${rec.name}, không phụ thuộc vai trò ${role?.name || ''}. Ô tô nền là chỗ khác với vai trò.` : `${rec.name} đang dùng quyền của vai trò ${role?.name || ''}.`)
+        : (follow.length ? `Áp dụng cho: ${follow.map(u => u.name).join(', ')}.` : 'Chưa có người dùng nào dùng quyền của vai trò này.') + (own.length ? ` Không áp dụng cho ${own.map(u => u.name).join(', ')} vì đã có quyền riêng.` : '');
+    $('mHead').innerHTML = `<tr><th>Mục</th>${acts.map(a => `<th class="c">${A[a]}</th>`).join('')}</tr>`;
+    const has = (s, m, ps) => ps.every(p => s.has(`${m}:${p}`));
+    $('mBody').innerHTML = Object.entries(GRID).map(([m, g]) => `<tr><td class="cell-strong">${AG.esc(N[m])}${g.hint ? `<small>${g.hint}</small>` : ''}</td>${acts.map(a => {
+        if (!g[a]) return '<td class="c cell-muted">–</td>';
+        const on = has(draft, m, g[a]), diff = kind === 'users' && $('own').checked && on !== has(base, m, g[a]);
+        return `<td class="c ${diff ? 'is-diff' : ''}"><input type="checkbox" data-m="${m}" data-a="${a}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''} aria-label="${AG.esc(`${A[a]} – ${N[m]}`)}"/></td>`;
+    }).join('')}</tr>`).join('');
+    const label = (p) => { const [m, a] = p.split(':'); return `${N[m]} (${A[a]})`; };
+    const need = role?.is_admin ? [] : DEPS.filter(([p]) => draft.has(p)).map(([, t, ps]) => [t, ps.filter(p => !draft.has(p))]).filter(x => x[1].length);
+    $('mWarn').innerHTML = need.length ? `<div class="info-banner perm-warn">${need.map(([t, ps]) => `<div><b>${t}</b> còn cần quyền: ${AG.esc([...new Set(ps.filter(p => !(p.endsWith(':create') && GRID[p.split(':')[0]].edit === both)).map(label))].join(', ') || ps.map(label).join(', '))}.</div>`).join('')}
+        ${off ? '' : '<button type="button" class="btn btn--ghost btn--sm" id="mFix" style="margin-top:8px">Bật các quyền này</button>'}</div>` : '';
+    if ($('mFix')) $('mFix').onclick = () => { need.forEach(([, ps]) => ps.forEach(p => { draft.add(p); draft.add(p.split(':')[0] + ':view'); })); renderMatrix(); };
+    $('mFoot').style.display = cur.locked ? 'none' : '';
+    const d = dirty(); $('mState').textContent = d ? 'Có thay đổi chưa lưu' : ''; $('mSave').disabled = $('mUndo').disabled = !d;
+    $('mSuggest').style.display = !off && role?.suggested.length ? '' : 'none';
+}
+$('mBody').addEventListener('change', (e) => {
+    const { m, a } = e.target.dataset, g = GRID[m], on = e.target.checked; if (!m) return;
+    if (on) ['view', ...g[a]].forEach(p => draft.add(`${m}:${p}`));              // thao tác nào cũng cần xem được
+    else if (a === 'view') [...draft].filter(p => p.startsWith(m + ':')).forEach(p => draft.delete(p)); // không xem được thì bỏ hết
+    else g[a].forEach(p => draft.delete(`${m}:${p}`));
+    renderMatrix(); $('mBody').querySelector(`[data-m="${m}"][data-a="${a}"]`).focus();
+});
+$('own').addEventListener('change', () => { draft = new Set($('own').checked && ownSaved ? saved : cur.role.perms); renderMatrix(); });
+$('mUndo').onclick = () => pick(cur.key);
+$('mSuggest').onclick = () => { draft = new Set(cur.role.suggested); renderMatrix(); };
+$('mSave').onclick = async () => {
+    const own = $('own').checked, drop = cur.kind === 'users' && ownSaved && !own;
+    if (drop && !await AG.confirmDelete({ title: `Xoá quyền riêng của ${cur.rec.name}?`, text: `${cur.rec.name} sẽ dùng lại quyền của vai trò ${cur.role.name}.`, note: 'Bộ quyền riêng đã đặt sẽ mất.', ok: 'Xoá quyền riêng' })) return;
+    $('mSave').disabled = true;
     try {
-        await AG.api('/permissions/users', { method: 'POST', body: Object.fromEntries(fd) });
-        AG.toast('Đã tạo user', 'success');
-        AG.closeModal('userModal'); e.target.reset(); loadAll();
+        await AG.api(`/permissions/${cur.kind}/${encodeURIComponent(cur.rec.id)}/perms`, { method: 'PUT', body: { perms: cur.kind === 'users' && !own ? null : [...draft] } });
+        AG.toast('Đã lưu phân quyền cho ' + cur.rec.name, 'success'); await loadAll(cur.key);
+    } catch (err) { $('mSave').disabled = false; AG.toast(err.error?.message || 'Lỗi lưu phân quyền', 'error'); }
+};
+const leave = async () => !dirty() || AG.ask({ title: 'Bỏ các thay đổi chưa lưu?', text: `Phân quyền của ${cur.rec.name} chưa được lưu.`, ok: 'Bỏ thay đổi', cancel: 'Ở lại' });
+$('subject').addEventListener('change', async () => { const v = $('subject').value; if (await leave()) pick(v); else $('subject').value = cur.key; });
+window.addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
+
+function tab(s) {
+    document.querySelectorAll('[data-sect]').forEach(x => x.classList.toggle('is-on', x.dataset.sect === s));
+    ['users', 'roles', 'matrix'].forEach(x => { $('sect-' + x).style.display = x === s ? '' : 'none'; });
+}
+async function show(v) { if (cur.key !== v) { if (!await leave()) return; pick(v); } tab('matrix'); }
+document.querySelectorAll('[data-sect]').forEach(t => t.addEventListener('click', () => tab(t.dataset.sect)));
+
+/* ---------- Tài khoản ---------- */
+function editUser(id) {
+    const u = id && users.find(x => sameId(x.id, id)), f = $('userForm').elements, me = u && sameId(u.id, MockDB.currentUser().id);
+    $('userForm').reset(); editId = u ? u.id : null;
+    $('userTitle').textContent = u ? 'Sửa tài khoản' : 'Thêm người dùng'; $('userSave').textContent = u ? 'Lưu' : 'Tạo';
+    f.name.value = u?.name || ''; f.email.value = u?.email || ''; f.email.disabled = !!u;
+    $('pwLabel').textContent = u ? 'Mật khẩu mới' : 'Mật khẩu *'; f.password.required = !u;
+    $('pwHint').textContent = (u ? 'Để trống nếu không đổi. ' : '') + (window.AG_DB ? 'Ít nhất 8 ký tự.' : 'Bản demo không kiểm tra mật khẩu.');
+    f.role_id.value = u ? u.role_id : (roles.find(r => r.slug === 'viewer') || roles[0]).id; f.role_id.disabled = f.is_active.disabled = !!me;
+    f.is_active.checked = !u || u.is_active !== false; $('activeBox').style.display = u ? '' : 'none';
+    $('roleHint').textContent = me ? 'Không thể tự đổi vai trò hoặc tự khoá.' : u?.perms ? 'Đổi vai trò sẽ bỏ quyền riêng đang đặt.' : '';
+    AG.openModal('userModal'); f.name.focus();
+}
+$('addUser').onclick = () => editUser(); if (!admin) $('addUser').style.display = 'none';
+$('userForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target.elements, u = editId !== null && users.find(x => sameId(x.id, editId)), body = { name: f.name.value.trim(), email: f.email.value.trim(), password: f.password.value, role_id: f.role_id.value, is_active: f.is_active.checked };
+    const off = u && u.is_active !== false && !body.is_active, lose = u && u.perms && !sameId(u.role_id, body.role_id);
+    if ((off || lose) && !await AG.confirmDelete({ title: off ? `Khoá tài khoản ${u.name}?` : `Đổi vai trò của ${u.name}?`, items: [off && 'Người này không đăng nhập được nữa', lose && 'Bộ quyền riêng đã đặt sẽ bị xoá'], note: off ? 'Có thể mở khoá lại bất cứ lúc nào.' : 'Quyền sẽ theo vai trò mới.', ok: off ? 'Khoá' : 'Đổi vai trò' })) return;
+    try {
+        await AG.api('/permissions/users' + (u ? '/' + encodeURIComponent(u.id) : ''), { method: u ? 'PUT' : 'POST', body });
+        AG.toast(u ? 'Đã lưu tài khoản' : 'Đã tạo tài khoản', 'success'); AG.closeModal('userModal'); await loadAll(cur.key);
     } catch (err) { AG.toast(err.error?.message || 'Lỗi', 'error'); }
 });
 loadAll();

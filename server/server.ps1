@@ -55,11 +55,84 @@ function Invoke-Sql([string]$sql, [string]$file) {
   $p.Dispose()
   return $r
 }
+
+# Phien psql giu mo suot thoi gian chay (moi lenh API ~1 ms thay vi ~500 ms tao tien trinh psql moi).
+# Tat bang "persistent_sql": false trong config.local.json -> quay lai cach cu (moi lenh 1 tien trinh).
+# Chi dung cho lenh 1 cau SELECT; file schema van chay qua Invoke-Sql o tren (can ON_ERROR_STOP).
+Add-Type -Language CSharp -TypeDefinition @'
+using System; using System.Diagnostics; using System.Text; using System.Threading; using System.Collections.Concurrent;
+public class AgPsqlSession {
+  Process p; BlockingCollection<string> err; long seq; readonly ProcessStartInfo si; readonly string nonce;
+  public AgPsqlSession(ProcessStartInfo info) { si = info; nonce = Guid.NewGuid().ToString("N").Substring(0, 12); }
+  public bool Alive { get { return p != null && !p.HasExited; } }
+  void Start() {
+    Stop(); err = new BlockingCollection<string>();
+    p = Process.Start(si); var q = err; var e = p.StandardError;
+    var t = new Thread(() => { try { string l; while ((l = e.ReadLine()) != null) q.Add(l); } catch {} try { q.Add(null); } catch {} });
+    t.IsBackground = true; t.Start();
+  }
+  public void Stop() { try { if (p != null && !p.HasExited) { p.StandardInput.Close(); if (!p.WaitForExit(2000)) p.Kill(); } } catch {} p = null; }
+  // Tra ve { out, err, dead }: dead = "1" khi psql chet giua chung (ket qua lenh khong xac dinh)
+  public string[] Query(string sql) {
+    if (!Alive) Start();
+    string m = "__AG_END_" + nonce + "_" + (++seq) + "__";
+    var o = new StringBuilder(); var x = new StringBuilder();
+    try {
+      byte[] b = new UTF8Encoding(false).GetBytes(sql + "\n\\warn " + m + "\n\\echo " + m + "\n");
+      p.StandardInput.BaseStream.Write(b, 0, b.Length); p.StandardInput.BaseStream.Flush();
+      string l; bool done = false;
+      while ((l = p.StandardOutput.ReadLine()) != null) { if (l == m) { done = true; break; } o.AppendLine(l); }
+      while (done) { if (!err.TryTake(out l, 30000) || l == null) { done = false; break; } if (l == m) break; x.AppendLine(l); }
+      if (!done) { while (err.TryTake(out l, 200) && l != null) x.AppendLine(l); Stop(); return new string[] { o.ToString(), x.ToString(), "1" }; }
+    } catch (Exception ex) { Stop(); return new string[] { o.ToString(), x.ToString() + ex.Message, "1" }; }
+    return new string[] { o.ToString(), x.ToString(), "" };
+  }
+}
+'@
+$pgSession = $null
+if ($cfg.persistent_sql -ne $false) {
+  $si = New-Object Diagnostics.ProcessStartInfo $psql
+  $si.Arguments = "-w -X -q -A -t -v VERBOSITY=verbose -h $($cfg.host) -p $($cfg.port) -U $($cfg.user) -d $($cfg.database)"
+  $si.UseShellExecute = $false; $si.CreateNoWindow = $true
+  $si.RedirectStandardInput = $true; $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true
+  $si.StandardOutputEncoding = $utf8; $si.StandardErrorEncoding = $utf8
+  $si.EnvironmentVariables['PGPASSWORD'] = [string]$cfg.password
+  $si.EnvironmentVariables['PGCLIENTENCODING'] = 'UTF8'
+  $si.EnvironmentVariables['PGCONNECT_TIMEOUT'] = '5'
+  $si.EnvironmentVariables['PGOPTIONS'] = '-c TimeZone=Asia/Ho_Chi_Minh -c standard_conforming_strings=on'
+  $pgSession = New-Object AgPsqlSession $si
+}
+# Lenh API (1 cau SQL). $retry: chi cho lenh doc - chay lai 1 lan neu ket noi vua rot (vd PostgreSQL khoi dong lai).
+function Invoke-Q([string]$sql, [switch]$retry) {
+  if (-not $pgSession) { return Invoke-Sql $sql }
+  $a = $pgSession.Query($sql)
+  if ($a[2] -and $retry) { $a = $pgSession.Query($sql) }
+  $e = $a[1]
+  $r = @{ ok = $true; out = $a[0].Trim(); state = ''; message = ''; detail = ''; constraint = '' }
+  if ($a[2] -or $e -match '(?m)(^|: )(ERROR|FATAL|PANIC):') {
+    $r.ok = $false; $r.out = ''
+    if ($e -match '(?m)ERROR:\s+(\w{5}):\s+(.*?)\r?$') { $r.state = $Matches[1]; $r.message = $Matches[2] } else { $r.state = 'NODB'; $r.message = $e.Trim() }
+    if ($e -match '(?m)^DETAIL:\s+(.*?)\r?$') { $r.detail = $Matches[1] }
+    if ($e -match '(?m)^CONSTRAINT NAME:\s+(.*?)\r?$') { $r.constraint = $Matches[1] }
+  }
+  return $r
+}
 # Chuoi -> literal SQL an toan (standard_conforming_strings = on: chi can nhan doi dau nhay)
 function Quote-Sql([string]$s) { return "'" + $s.Replace("`0", '').Replace("'", "''") + "'" }
 
 $r = Invoke-Sql '' (Join-Path $PSScriptRoot 'schema.sql')
 if (-not $r.ok) { Write-Host "KHONG KET NOI DUOC PostgreSQL $($cfg.user)@$($cfg.host):$($cfg.port)/$($cfg.database)" -ForegroundColor Red; Write-Host "$($r.state) $($r.message)"; exit 1 }
+
+# Module Zalo (docs/zalo-integration.md). Loi o day khong duoc lam dung website: chi tat muc Zalo.
+$zalo = $null
+if ($cfg.zalo -and $cfg.zalo.enabled -eq $false) { Write-Host "Module Zalo dang tat (zalo.enabled = false trong config.local.json)" -ForegroundColor DarkGray }
+else { try {
+  . (Join-Path $PSScriptRoot 'zalo-lib.ps1')
+  if (Add-ZaloConfigDefaults $cfg $Config $utf8) { $cfg = [IO.File]::ReadAllText($Config, $utf8) | ConvertFrom-Json }
+  $r = Invoke-Sql '' (Join-Path $PSScriptRoot 'zalo-schema.sql')
+  if ($r.ok) { $zalo = Get-ZaloConfig $cfg; $zaloPub = Get-ZaloPublicCfg $zalo (Get-TelegramConfig $cfg) }
+  else { Write-Host "Module Zalo tam tat: zalo-schema.sql loi ($($r.state) $($r.message))" -ForegroundColor Yellow }
+} catch { Write-Host "Module Zalo tam tat: $($_.Exception.Message)" -ForegroundColor Yellow } }
 
 if ($SetPassword) {
   $email = Read-Host 'Email tai khoan (vd admin@aghouse.vn)'
@@ -77,10 +150,10 @@ $ttl = [TimeSpan]::FromHours(8)
 $mime = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'; '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.ico' = 'image/x-icon' }
 $origin = "http://localhost:$($cfg.web_port)"
 
-function Send-Bytes($ctx, [int]$status, [string]$type, [byte[]]$bytes) {
+function Send-Bytes($ctx, [int]$status, [string]$type, [byte[]]$bytes, [string]$cache = 'no-store') {
   $res = $ctx.Response
   $res.StatusCode = $status; $res.ContentType = $type
-  $res.Headers['Cache-Control'] = 'no-store'; $res.Headers['X-Content-Type-Options'] = 'nosniff'; $res.Headers['X-Frame-Options'] = 'SAMEORIGIN'
+  $res.Headers['Cache-Control'] = $cache; $res.Headers['X-Content-Type-Options'] = 'nosniff'; $res.Headers['X-Frame-Options'] = 'SAMEORIGIN'
   $res.ContentLength64 = $bytes.Length
   if ($ctx.Request.HttpMethod -ne 'HEAD') { $res.OutputStream.Write($bytes, 0, $bytes.Length) }
   $res.Close()
@@ -111,13 +184,13 @@ function Invoke-Api($ctx, [string]$path) {
   }
   $route = "$($req.HttpMethod) $path"
   if ($route -eq 'POST /api/login') {
-    $r = Invoke-Sql ('SELECT web.login(' + (Quote-Sql $body) + '::jsonb);')
+    $r = Invoke-Q ('SELECT web.login(' + (Quote-Sql $body) + '::jsonb);')
     if (-not $r.ok) { Send-SqlResult $ctx $r; return }
     if (-not $r.out) { Start-Sleep -Milliseconds 700; Send-Error $ctx 401 @{ state = 'INVALID' }; return }
     $t = New-Secret 32
     $sessions[$t] = @{ uid = [long]$r.out; expires = [DateTime]::UtcNow + $ttl }
     $ctx.Response.Headers.Add('Set-Cookie', "ag_session=$t; Path=/; HttpOnly; SameSite=Strict")
-    Send-SqlResult $ctx (Invoke-Sql "SELECT web.snapshot($([long]$r.out));"); return
+    Send-SqlResult $ctx (Invoke-Q "SELECT web.snapshot($([long]$r.out));" -retry); return
   }
   if ($route -eq 'POST /api/logout') {
     if ($token) { $sessions.Remove($token) }
@@ -126,14 +199,18 @@ function Invoke-Api($ctx, [string]$path) {
   }
   if (-not $s) { Send-Error $ctx 401 @{ state = 'AG401' }; return }
   $s.expires = [DateTime]::UtcNow + $ttl
-  if ($route -eq 'GET /api/state') { Send-SqlResult $ctx (Invoke-Sql "SELECT web.snapshot($($s.uid));"); return }
+  if ($route -eq 'GET /api/state') { Send-SqlResult $ctx (Invoke-Q "SELECT web.snapshot($($s.uid));" -retry); return }
   if ($route -eq 'GET /api/secret') {
     $kind = [string]$req.QueryString['kind']; $id = [string]$req.QueryString['id']
-    if ($kind -notmatch '^(tenant|doc|owner)$' -or $id -notmatch '^\d{1,18}$') { Send-Error $ctx 400 @{ state = 'AG400' }; return }
-    Send-SqlResult $ctx (Invoke-Sql ("SELECT web.secret($($s.uid), '$kind', $id, " + (Quote-Sql $cfg.cccd_key) + ');')); return
+    if ($kind -notmatch '^(tenant|doc|owner|receipt)$' -or $id -notmatch '^\d{1,18}$') { Send-Error $ctx 400 @{ state = 'AG400' }; return }
+    Send-SqlResult $ctx (Invoke-Q -retry ("SELECT web.secret($($s.uid), '$kind', $id, " + (Quote-Sql $cfg.cccd_key) + ');')); return
   }
   if ($route -eq 'POST /api/changes') {
-    Send-SqlResult $ctx (Invoke-Sql ("SELECT web.commit($($s.uid), " + (Quote-Sql $body) + '::jsonb, ' + (Quote-Sql $cfg.cccd_key) + ');')); return
+    Send-SqlResult $ctx (Invoke-Q ("SELECT web.commit($($s.uid), " + (Quote-Sql $body) + '::jsonb, ' + (Quote-Sql $cfg.cccd_key) + ');')); return
+  }
+  if ($route -eq 'POST /api/zalo') {
+    if (-not $zalo) { Send-Error $ctx 503 @{ state = 'ZALO_OFF'; message = 'Module Zalo chua san sang, xem cua so may chu' }; return }
+    Send-SqlResult $ctx (Invoke-Q ("SELECT web.zalo($($s.uid), " + (Quote-Sql $body) + '::jsonb, ' + (Quote-Sql $zalo.token_key) + ', ' + (Quote-Sql $zaloPub) + '::jsonb);')); return
   }
   Send-Error $ctx 404 @{ state = 'NOT_FOUND' }
 }
@@ -148,6 +225,13 @@ function Invoke-Static($ctx, [string]$path) {
   $type = $mime[[IO.Path]::GetExtension($full).ToLower()]
   if ($rel -notmatch '^(index\.html|login\.html|pages\\[\w-]+\.html|assets\\[\w\\.-]+)$' -or -not $type -or -not [IO.File]::Exists($full)) {
     Send-Bytes $ctx 404 'text/plain; charset=utf-8' ($utf8.GetBytes('404')); return
+  }
+  if (-not $full.EndsWith('.html')) {
+    # JS/CSS/anh: trinh duyet giu ban sao, hoi lai moi lan (no-cache); file khong doi -> 304, khong gui lai noi dung
+    $lm = [IO.File]::GetLastWriteTimeUtc($full).ToString('R'); $ims = $ctx.Request.Headers['If-Modified-Since']
+    $ctx.Response.Headers['Last-Modified'] = $lm
+    if ($ims -eq $lm) { Send-Bytes $ctx 304 $type (New-Object byte[] 0) 'no-cache'; return }
+    Send-Bytes $ctx 200 $type ([IO.File]::ReadAllBytes($full)) 'no-cache'; return
   }
   $bytes = [IO.File]::ReadAllBytes($full)
   if ($full.EndsWith('.html')) {
@@ -176,4 +260,4 @@ try {
       try { $ctx.Response.StatusCode = 500; $ctx.Response.Close() } catch {}
     }
   }
-} finally { $listener.Close() }
+} finally { $listener.Close(); if ($pgSession) { $pgSession.Stop() } }

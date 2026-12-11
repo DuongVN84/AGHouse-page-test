@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="vi"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Báo cáo theo toà nhà — AG^House.vn</title>
+<link rel="stylesheet" href="../assets/styles.css?v=202612111121"/>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml"/>
+</head><body data-active="finance" data-sub="report">
+<div class="page-head">
+    <div><h1>Báo cáo theo toà nhà</h1><div class="sub">Lấy từ hoá đơn, chỉ số điện nước, hợp đồng và sổ thu chi.</div></div>
+    <div class="page-head__actions"><a class="btn btn--ghost only-phone" href="finance.html">Sổ thu chi</a><button type="button" class="btn btn--ghost" id="xlsxBtn" data-can="finance:export">⬇ Xuất file</button></div>
+</div>
+<div class="card rp-filter">
+    <label class="field"><span class="field__label">Từ tháng</span><select id="from" class="field__select"></select></label>
+    <label class="field"><span class="field__label">Đến tháng</span><select id="to" class="field__select"></select></label>
+    <label class="field"><span class="field__label">Toà nhà</span><select id="bld" class="field__select"><option value="">Tất cả toà nhà</option></select></label>
+    <fieldset class="field fin-cats"><legend class="field__label">Chỉ số</legend><div id="metrics"></div></fieldset>
+</div>
+<div class="fin-grid" id="charts">
+    <div class="card" id="boxMoney"><div class="fin-head"><h3 id="tMoney">Doanh thu và chi</h3><div class="legend" id="lg"></div></div><div id="cMoney"></div></div>
+    <div class="card" id="boxElec"><div class="fin-head"><h3>Điện tiêu thụ</h3><div class="legend">số (kWh)</div></div><div id="cElec"></div></div>
+</div>
+<div class="table-wrap" id="monthBox"><table class="data num"><thead id="mHead"></thead><tbody id="mBody"><tr><td style="text-align:center;padding:40px">Đang tải…</td></tr></tbody></table></div>
+<div class="rp-bottom">
+    <div class="card"><h3 id="nowTitle" style="font-size:16px">Bây giờ</h3><table class="now" id="now"></table></div>
+    <div><h3 id="bTitle" style="font-size:16px;margin-bottom:10px"></h3><div class="table-wrap" style="margin:0"><table class="data num"><thead id="bHead"></thead><tbody id="bBody"></tbody></table></div></div>
+</div>
+<p class="cell-muted" style="font-size:12.5px;margin-top:12px">Doanh thu là tổng tiền hoá đơn của kỳ. Đã thu gồm tiền khách đã trả cho các hoá đơn đó và khoản thu khác. Lấp đầy các tháng trước tính theo thời hạn hợp đồng đang lưu.</p>
+
+<script src="../assets/master-raw.js?v=202612111121"></script>
+<script src="../assets/master-import.js?v=202612111121"></script>
+<script src="../assets/mock-db.js?v=202612111121"></script>
+<script src="../assets/aghouse.js?v=202612111121"></script>
+<script src="../assets/contract-doc.js?v=202612111121"></script>
+<script src="../assets/xlsx.js?v=202612111121"></script>
+<script src="../assets/finance.js?v=202612111121"></script>
+<script src="../assets/layout.js?v=202612111121"></script>
+<script>
+const $ = (id) => document.getElementById(id), v = (n) => AG.fmt.vnd(n).replace('-', '−'), num = (n) => AG.fmt.num(Math.round(n));
+// Chỉ số → các cột [khoá, tên, cách hiện, có cộng dồn]
+const METRICS = {
+    revenue: ['Doanh thu', [['revenue', 'Doanh thu', v, 1]]],
+    cash: ['Thu chi', [['income', 'Đã thu', v, 1], ['expense', 'Chi', v, 1], ['profit', 'Lợi nhuận', v, 1]]],
+    util: ['Điện nước', [['kwh', 'Số điện', num, 1], ['elec', 'Tiền điện', v, 1], ['water', 'Tiền nước', v, 1]]],
+    occ: ['Lấp đầy', [['rate', 'Lấp đầy', (n, r) => n === null ? '–' : `${n.toLocaleString('vi-VN')}% (${r.occupied}/${r.rooms})`, 0]]],
+    debt: ['Công nợ', [['debt', 'Công nợ', v, 1]]],
+};
+let on = new Set(['revenue', 'cash', 'util', 'occ']), D = null, seq = 0;
+const cols = () => Object.keys(METRICS).filter(k => on.has(k)).flatMap(k => METRICS[k][1]);
+const total = (rows, k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
+
+$('metrics').innerHTML = Object.entries(METRICS).map(([k, [n]]) => `<label class="pick"><input type="checkbox" value="${k}" ${on.has(k) ? 'checked' : ''}/><span>${n}</span></label>`).join('');
+function table(head, body, first, rows, name) {
+    const cs = cols();
+    $(head).innerHTML = `<tr><th>${first}</th>${cs.map(c => `<th>${c[1]}</th>`).join('')}</tr>`;
+    $(body).innerHTML = rows.map(r => `<tr><td class="cell-strong">${AG.esc(name(r))}</td>${cs.map(c => `<td>${AG.esc(c[2](r[c[0]], r))}</td>`).join('')}</tr>`).join('')
+        + (rows.length > 1 ? `<tr class="row-total"><td>Tổng</td>${cs.map(c => `<td>${c[3] ? AG.esc(c[2](total(rows, c[0]))) : ''}</td>`).join('')}</tr>` : '');
+}
+function render() {
+    const keys = D.months.map(m => m.key), S = [], val = (k) => D.months.map(m => m[k]);
+    if (on.has('revenue')) S.push({ name: 'Doanh thu', color: Fin.COLORS.income, values: val('revenue') }); if (on.has('cash')) S.push({ name: 'Chi', color: Fin.COLORS.expense, values: val('expense') });
+    $('boxMoney').style.display = S.length ? '' : 'none'; $('boxElec').style.display = on.has('util') ? '' : 'none';
+    $('tMoney').textContent = S.map(s => s.name).join(' và ').replace('và Chi', 'và chi') || ''; $('lg').innerHTML = S.length > 1 ? Fin.legend(S) : '';
+    if (S.length) Fin.bars($('cMoney'), { keys, series: S, fmt: v });
+    if (on.has('util')) Fin.bars($('cElec'), { keys, series: [{ name: 'Điện', color: Fin.COLORS.cats.water, values: val('kwh') }], fmt: (n) => num(n) + ' kWh', axis: num, caps: $('cElec').clientWidth / keys.length > 46 });
+    const has = D.months.filter(m => m.invoices || m.entries || m.kwh);
+    if (!has.length) { $('mHead').innerHTML = ''; $('mBody').innerHTML = '<tr><td><div class="empty-state"><div class="empty-state__title">Chưa có số liệu trong các tháng này</div><div>Chọn khoảng tháng khác hoặc lập hoá đơn trước nhé.</div></div></td></tr>'; }
+    else table('mHead', 'mBody', 'Tháng', has, r => Fin.label(r.key));
+    const n = D.now, bName = $('bld').selectedOptions[0].textContent, days = n.longest?.since ? Math.round((new Date(Fin.today) - new Date(n.longest.since)) / 864e5) : null;
+    $('nowTitle').textContent = 'Bây giờ · ' + bName;
+    $('now').innerHTML = [['Lấp đầy', `${n.rate.toLocaleString('vi-VN')}% · ${n.occupied} trên ${n.rooms} phòng`], ['Cọc đang giữ', v(n.deposits)], ['Sắp hết hạn', `${n.ending} hợp đồng`], ...(n.expired ? [['Đã quá hạn, chưa gia hạn', `${n.expired} hợp đồng`]] : []), ['Phòng trống', n.vacant ? `${n.vacant} phòng` : 'Không có phòng trống'],
+        ...(n.longest ? [['Trống lâu nhất', `${n.longest.building} / ${n.longest.code}` + (days === null ? ' (chưa rõ từ ngày nào)' : ` · ${days} ngày`)]] : [])].map(([k, x]) => `<tr><th scope="row">${k}</th><td>${AG.esc(x)}</td></tr>`).join('');
+    $('bTitle').textContent = `${Fin.label($('to').value)} theo toà nhà`;
+    if (D.buildings.length) table('bHead', 'bBody', 'Toà nhà', D.buildings, r => r.name); else { $('bHead').innerHTML = ''; $('bBody').innerHTML = '<tr><td><div class="empty-state"><div class="empty-state__title">Chưa có toà nhà nào</div></div></td></tr>'; }
+}
+async function load() {
+    const n = ++seq;
+    try { const { data } = await AG.api('/finance/report?' + new URLSearchParams({ from: $('from').value, to: $('to').value, building_id: $('bld').value })); if (n === seq) { D = data; render(); } }
+    catch (e) { AG.toast(e.error?.message || 'Lỗi tải báo cáo', 'error'); }
+}
+const year = Fin.thisMonth.slice(0, 4); $('from').innerHTML = Fin.options(year + '-01', Fin.add(Fin.thisMonth, -35), year + '-12'); $('to').innerHTML = Fin.options(Fin.thisMonth, Fin.add(Fin.thisMonth, -35), year + '-12');
+$('from').onchange = () => { if ($('from').value > $('to').value) $('to').value = $('from').value; load(); }; $('to').onchange = () => { if ($('from').value > $('to').value) $('from').value = $('to').value; load(); }; $('bld').onchange = load;
+$('metrics').addEventListener('change', (e) => { if (e.target.checked) on.add(e.target.value); else if (on.size > 1) on.delete(e.target.value); else { e.target.checked = true; return AG.toast('Cần chọn ít nhất một chỉ số'); } if (D) render(); });
+let rs; window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => D && render(), 200); });
+$('xlsxBtn').onclick = () => {
+    if (!D) return; const cs = cols(), span = `${Fin.label($('from').value)} – ${Fin.label($('to').value)}`, name = $('bld').selectedOptions[0].textContent;
+    const sheet = (title, first, rows, f, sub) => ({ name: title, lines: [title, sub], cols: [[first, 24], ...cs.map(c => [c[0] === 'rate' ? 'Lấp đầy (%)' : c[0] === 'kwh' ? 'Số điện (kWh)' : c[1], 16, c[0] === 'rate' ? undefined : 'num'])], rows: rows.map(r => [f(r), ...cs.map(c => r[c[0]])]), total: ['Tổng', ...cs.map(c => c[3] ? total(rows, c[0]) : '')] });
+    ContractDoc.download(Xlsx.build([sheet('Theo tháng', 'Tháng', D.months, r => Fin.label(r.key), `${name} · ${span}`), sheet('Theo toà nhà', 'Toà nhà', D.buildings, r => r.name, Fin.label($('to').value))]), `Bao cao ${$('from').value} den ${$('to').value}.xlsx`); AG.toast('Đã tải báo cáo', 'success');
+};
+AG.api('/buildings').then(({ data }) => $('bld').insertAdjacentHTML('beforeend', data.data.map(b => `<option value="${AG.esc(b.id)}">${AG.esc(b.name)}</option>`).join(''))).then(load);
+</script>
+</body></html>

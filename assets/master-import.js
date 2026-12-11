@@ -114,10 +114,11 @@
     'MXT':    { name: 'MXT',     hint: 'Mai Xuân Thưởng' },
     '284NVD': { name: '284 NVĐ', hint: 'Nguyễn Văn Đậu' },
     'HTP':    { name: 'HTP',     hint: 'Huỳnh Tấn Phát' },
+    'NBH':    { name: '53 NBH',  hint: '' },
   };
   const keyFromFile = (fname) => {
-    const m = norm(fname).toUpperCase().match(/(994NTD|NTL|NVN|DBP|HHT|XVNT)/);
-    return m ? m[1] : null;
+    const m = norm(fname).toUpperCase().match(/(994 ?NTD|NTL|NVN|DBP|HHT|XVNT|NBH)/);
+    return m ? m[1].replace(' ', '') : null;
   };
   const keyFromSheet = (sname) => {
     const s = norm(sname).replace(/^(chi tiet hop dong|doanh thu|hoa don in)/, '').replace(/[()\s.]/g, '').toUpperCase();
@@ -206,7 +207,7 @@
   }
 
   function importMonthly(file, sheet, infoSheet, receiptSheet, ctx) {
-    const key = keyFromFile(file.file);
+    const key = keyFromFile(file.path || file.file);
     const R = ctx.report;
     if (!key) { R.add('error', '', '', 'file', `Không xác định được toà nhà từ tên file "${file.file}" — bỏ qua`); return; }
     const rows = sheet.rows;
@@ -297,7 +298,7 @@
         continue;
       }
       if (!code) { R.add('error', label, `dòng ${r.r}`, 'phòng', 'Thiếu mã phòng — bỏ qua dòng'); continue; }
-      if (!rent) {
+      if (!(rent >= 1000)) { // trống, hoặc dòng đánh số cột (1, 2, 3…) ở đầu bảng
         R.add('warning', label, code, 'giá thuê', 'Không có giá thuê — không nhập như một phòng (có thể là đồng hồ điện phụ / dòng ghi chú)',
           `điện ${fmtMoney(money(cell(r, L.eAmt)))}, tổng ${fmtMoney(money(cell(r, L.total)))}`);
         continue;
@@ -425,7 +426,7 @@
       const period = str(dataRows[0].c[iMonth]);
       const [py, pm] = period.split('-').map(Number);
       const monthsOld = (TODAY.getFullYear() - py) * 12 + (TODAY.getMonth() + 1 - pm);
-      if (monthsOld > 3) {
+      if (monthsOld > 3 && !ctx.history) {
         R.add('warning', label, '', 'kỳ dữ liệu', `Dữ liệu mới nhất là tháng ${pad(pm)}/${py} (${monthsOld} tháng trước) — coi như toà đã ngừng hoạt động, KHÔNG nhập`, `file ${file.file}`);
         return;
       }
@@ -555,7 +556,7 @@
     const report = makeReport();
     const buildings = [];
     const ctx = {
-      report,
+      report, history: !!raw?.history, // nạp từng tháng cũ (tools/history-merge.js)
       addBuilding(key, meta) {
         let b = buildings.find(x => x.key === key);
         if (b) { report.add('warning', KNOWN[key]?.name || key, '', 'toà nhà', 'Toà xuất hiện ở nhiều nguồn — dữ liệu sau ghi thêm vào toà đã có', meta.source); return b; }
@@ -629,7 +630,21 @@
       const waterOdd = occ.filter(r => r.prices?.water && water && r.prices.water !== water).map(r => `${r.code} (${fmtMoney(r.prices.water)})`);
       if (waterOdd.length) report.add('info', label, waterOdd.length + ' phòng', 'đơn giá nước', `Đơn giá nước khác mức chung ${fmtMoney(water)}/người`, waterOdd.join(', '));
 
+      // Phòng gộp "103+104+105": dòng gộp đã gồm tiền của từng phòng, dòng lẻ chỉ để ghi đồng hồ → chỉ lấy chỉ số, không lập hợp đồng và hoá đơn lẻ
+      const inGroup = new Set();
+      if (!ctx.history) occ.filter(r => r.code.includes('+')).forEach(g => {
+        const parts = g.code.split('+').map(norm).filter(Boolean);
+        if (parts.length < 2 || !parts.every(p => b._rooms.some(x => norm(x.code) === p))) return;
+        parts.forEach(p => inGroup.add(p));
+        report.add('info', label, g.code, 'thuê gộp', 'Một khách thuê nhiều phòng: chỉ nhập hợp đồng và hoá đơn của phòng gộp, các phòng bên trong chỉ nhập chỉ số điện nước');
+      });
+
       b._rooms.forEach(r => {
+        if (inGroup.has(norm(r.code)) && !r.vacant) {
+          out.rooms.push({ id: roomId, building_id: building.id, code: r.code, floor: r.floor || '', area: null, base_price: r.rent || building.default_price || 0, status: 'vacant', max_tenants: Math.max(2, r.persons || 0) });
+          if (r.reading && r.invoice) out.utility_readings.push({ id: 'ur_' + roomId, room_id: roomId, month: r.invoice.month, year: r.invoice.year, ...r.reading });
+          roomId++; return;
+        }
         const room = {
           id: roomId++, building_id: building.id, code: r.code, floor: r.floor || '', area: null,
           base_price: r.rent || building.default_price || 0, status: r.vacant ? 'vacant' : 'occupied', max_tenants: Math.max(2, r.persons || 0),
@@ -737,5 +752,6 @@
   // Tăng VERSION khi đổi logic nhập → MockDB tự nạp lại dữ liệu (xem dataSource() trong mock-db.js)
   // 2: thêm bank_info (tài khoản nhận tiền) cho toà nhà
   // 3: đọc mẫu PHIẾU THU / BIÊN LAI (building.receipt), tách phí gửi xe (subtotal_vehicle) khỏi phí dịch vụ
-  global.MasterImport = { VERSION: 3, build, _test: { parseDate, parsePhone, cleanName, guessFloor } };
+  // 4: phòng gộp "103+104+105" không tạo hợp đồng và hoá đơn lẻ cho từng phòng
+  global.MasterImport = { VERSION: 4, build, _test: { parseDate, parsePhone, cleanName, guessFloor } };
 })(window);
