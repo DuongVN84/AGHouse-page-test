@@ -149,6 +149,35 @@ $sessions = @{}     # token -> @{ uid; expires }
 $ttl = [TimeSpan]::FromHours(8)
 $mime = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'; '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.ico' = 'image/x-icon' }
 $origin = "http://localhost:$($cfg.web_port)"
+# Trien khai tren ten mien (sau reverse proxy HTTPS): "public_origin": "https://quanly.ten-mien.vn".
+# May chu van chi nghe tren localhost; proxy phai dat Host = localhost:<web_port>.
+$publicOrigin = if ($cfg.public_origin) { ([string]$cfg.public_origin).TrimEnd('/') } else { '' }
+$allowedOrigins = @($origin) + @($publicOrigin | Where-Object { $_ })
+$cookieFlags = 'Path=/; HttpOnly; SameSite=Strict' + $(if ($publicOrigin -like 'https://*') { '; Secure' } else { '' })
+# Chong do mat khau: dem lan sai theo email va theo IP trong 15 phut (khong Start-Sleep - may chu don luong)
+$failWin = [TimeSpan]::FromMinutes(15); $failMaxEmail = 5; $failMaxIp = 20
+$fails = @{}        # 'e:<email>' / 'i:<ip>' -> List[DateTime]
+function Get-ClientIp($req) {
+  $ip = [string]$req.RemoteEndPoint.Address
+  # Chi tin X-Forwarded-For khi yeu cau den tu proxy tren chinh may nay
+  if ($publicOrigin -and $req.IsLocal -and $req.Headers['X-Forwarded-For']) { $ip = ($req.Headers['X-Forwarded-For'] -split ',')[-1].Trim() }
+  return $ip
+}
+function Get-FailCount([string]$k) {
+  $l = $fails[$k]; if (-not $l) { return 0 }
+  $cut = [DateTime]::UtcNow - $failWin; [void]$l.RemoveAll([Predicate[DateTime]] { param($t) $t -lt $cut })
+  if ($l.Count -eq 0) { $fails.Remove($k) }
+  return $l.Count
+}
+function Add-Fail([string]$k) {
+  if (-not $fails[$k]) { $fails[$k] = New-Object 'Collections.Generic.List[DateTime]' }
+  $fails[$k].Add([DateTime]::UtcNow)
+}
+function Clear-Expired {
+  $now = [DateTime]::UtcNow
+  @($sessions.Keys) | Where-Object { $sessions[$_].expires -lt $now } | ForEach-Object { $sessions.Remove($_) }
+  @($fails.Keys) | ForEach-Object { [void](Get-FailCount $_) }
+}
 
 function Send-Bytes($ctx, [int]$status, [string]$type, [byte[]]$bytes, [string]$cache = 'no-store') {
   $res = $ctx.Response
@@ -178,23 +207,30 @@ function Invoke-Api($ctx, [string]$path) {
   $body = ''
   if ($req.HttpMethod -eq 'POST') {
     # Chan trang web khac gui lenh thay nguoi dung
-    if ($req.Headers['X-AG-Client'] -ne '1' -or ($req.Headers['Origin'] -and $req.Headers['Origin'] -ne $origin)) { Send-Error $ctx 403 @{ state = 'ORIGIN' }; return }
+    if ($req.Headers['X-AG-Client'] -ne '1' -or ($req.Headers['Origin'] -and $allowedOrigins -notcontains $req.Headers['Origin'])) { Send-Error $ctx 403 @{ state = 'ORIGIN' }; return }
     if ($req.ContentLength64 -gt 10MB) { Send-Error $ctx 413 @{ state = 'TOO_LARGE' }; return }
     $sr = New-Object IO.StreamReader($req.InputStream, $utf8); $body = $sr.ReadToEnd(); $sr.Dispose()
   }
   $route = "$($req.HttpMethod) $path"
   if ($route -eq 'POST /api/login') {
+    $em = ''; try { $em = ([string](ConvertFrom-Json $body).email).Trim().ToLower() } catch {}
+    $ke = "e:$em"; $ki = 'i:' + (Get-ClientIp $req)
+    if ((Get-FailCount $ke) -ge $failMaxEmail -or (Get-FailCount $ki) -ge $failMaxIp) {
+      Write-Host ("  ! dang nhap bi khoa tam: {0} / {1}" -f $em, $ki) -ForegroundColor Yellow
+      Send-Error $ctx 429 @{ state = 'LOCKED' }; return
+    }
     $r = Invoke-Q ('SELECT web.login(' + (Quote-Sql $body) + '::jsonb);')
     if (-not $r.ok) { Send-SqlResult $ctx $r; return }
-    if (-not $r.out) { Start-Sleep -Milliseconds 700; Send-Error $ctx 401 @{ state = 'INVALID' }; return }
+    if (-not $r.out) { Add-Fail $ke; Add-Fail $ki; Send-Error $ctx 401 @{ state = 'INVALID' }; return }
+    $fails.Remove($ke); Clear-Expired
     $t = New-Secret 32
     $sessions[$t] = @{ uid = [long]$r.out; expires = [DateTime]::UtcNow + $ttl }
-    $ctx.Response.Headers.Add('Set-Cookie', "ag_session=$t; Path=/; HttpOnly; SameSite=Strict")
+    $ctx.Response.Headers.Add('Set-Cookie', "ag_session=$t; $cookieFlags")
     Send-SqlResult $ctx (Invoke-Q "SELECT web.snapshot($([long]$r.out));" -retry); return
   }
   if ($route -eq 'POST /api/logout') {
     if ($token) { $sessions.Remove($token) }
-    $ctx.Response.Headers.Add('Set-Cookie', 'ag_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
+    $ctx.Response.Headers.Add('Set-Cookie', "ag_session=; $cookieFlags; Max-Age=0")
     Send-Json $ctx 200 '{}'; return
   }
   if (-not $s) { Send-Error $ctx 401 @{ state = 'AG401' }; return }

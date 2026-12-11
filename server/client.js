@@ -31,7 +31,8 @@
   const CODE = {
     NODB: 'Không kết nối được PostgreSQL — kiểm tra dịch vụ postgresql-x64-16 đang chạy',
     NETWORK: 'Không kết nối được máy chủ — kiểm tra cửa sổ start-database.cmd còn mở',
-    INVALID: 'Sai email hoặc mật khẩu', AG401: 'Phiên đăng nhập đã hết, hãy đăng nhập lại',
+    INVALID: 'Sai email hoặc mật khẩu', LOCKED: 'Đăng nhập sai quá nhiều lần — hãy thử lại sau 15 phút',
+    ORIGIN: 'Yêu cầu bị chặn vì không đến từ trang của hệ thống',AG401: 'Phiên đăng nhập đã hết, hãy đăng nhập lại',
     AG403: 'Tài khoản không có quyền thực hiện thao tác này', AG409: 'Dữ liệu vừa được người khác thay đổi, hãy thử lại',
     AG422: 'Mật khẩu cần ít nhất 8 ký tự', AG423: 'Phải còn ít nhất một tài khoản quản trị đang hoạt động', 23502: 'Thiếu thông tin bắt buộc', 23503: 'Dữ liệu đang được dùng ở nơi khác',
     23505: 'Dữ liệu bị trùng', 23514: 'Giá trị không hợp lệ', 22001: 'Nội dung quá dài',

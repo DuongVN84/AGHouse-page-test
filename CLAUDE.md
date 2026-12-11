@@ -73,6 +73,11 @@ How it works:
   - Only reads are retried once if psql dies; writes return `NODB`. The schema files still run through the spawn path (`Invoke-Sql`, which needs `ON_ERROR_STOP`).
   - The session is shared by every request, so `web.*` functions must never change session state (`SET`, `set_config(..., false)`, temp tables).
   - Rollback: `"persistent_sql": false` in `config.local.json`.
+- Internet deployment: the package, scripts and docs live outside the repo in `D:\MyVibecoding\AnGiaHouse_Production`.
+  - `"public_origin": "https://<domain>"` adds that origin to the POST Origin allowlist and makes the session cookie `Secure`.
+  - The server still listens only on localhost. The proxy must send `Host: localhost:<web_port>` (HttpListener rejects other hosts).
+  - Login lockout: 5 failures per email or 20 per IP within 15 min returns 429 `LOCKED`. It is kept in memory and never sleeps (the server is single-threaded). `X-Forwarded-For` is trusted only when `public_origin` is set and the request is local.
+  - Without `public_origin`, local behaviour is unchanged.
 - Static JS/CSS/images are served with `Cache-Control: no-cache` + `Last-Modified` (304 when unchanged). HTML and `/api/*` stay `no-store`.
 - `server/schema.sql` is applied at every start and must stay idempotent. It owns only the schema `web` (functions, pgcrypto, `web.extras`) and must not alter the 26 `public` tables. Column mapping lives in `web.state()` (read) and `web.commit()` (write): **a new persisted field needs both**.
 - Permissions are enforced by `web.can()` in `web.commit()` and `web.secret()`. `web.snapshot()` also leaves out collections the user has no module for: **a page that reads a new collection must be added to that list**. IDs are numbers here, so always compare with `String()`.

@@ -7,6 +7,7 @@
   "psql": "C:/Program Files/PostgreSQL/16/bin/psql.exe",
   "web_port": 8088,
   "persistent_sql": true,
+  "public_origin": "",
   "cccd_key": "",
   "zalo": {
     "enabled": true,
